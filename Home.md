@@ -11,7 +11,7 @@ Entwicklung und Betrieb.
 | [Entwicklerdokumentation](Entwicklerdokumentation) | Übersicht und Einstieg in alle technischen Themen |
 | [Architektur](Architektur) | Stack, Services und zentrale Datenmodell-Prinzipien |
 | [Big Picture](Big-Picture) | Zusammenspiel aller Container, Dienste und Daten |
-| [Deployment](Deployment) | Dev-, Test- und Produktivumgebung sowie Release-Prozess |
+| [Deployment-Runbook](Deployment) | Vollständiger Prozess von Candidate-Build und Test bis Produktion, Rollback und Backups |
 | [Sicherheit](Sicherheit) | Sicherheitsmodell und betriebliche Schutzmassnahmen |
 | [Bekannte offene Punkte](Bekannte-offene-Punkte) | Technische Schulden und abgeschlossene Verbesserungen |
 

@@ -16,7 +16,7 @@ verstehen möchten.
 
 | Thema | Inhalt |
 |---|---|
-| [Deployment](Deployment) | Umgebungen, Release-Ablauf und Rollback |
+| [Deployment-Runbook](Deployment) | Candidate-Build, Test, Promotion, Produktion, Rollback, Provisionierung und Backups |
 | [Sicherheit](Sicherheit) | Sicherheitsmodell, Schutzmassnahmen und Audit-Historie |
 | [Bekannte offene Punkte](Bekannte-offene-Punkte) | Technische Schulden und bereits erledigte Punkte |
 
