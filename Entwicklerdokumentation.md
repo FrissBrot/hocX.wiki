@@ -16,6 +16,7 @@ verstehen möchten.
 
 | Thema | Inhalt |
 |---|---|
+| [Testprozess](Testprozess) | Backend, Frontend, E2E, CI und Release-Verifikation |
 | [Deployment-Runbook](Deployment) | Candidate-Build, Test, Promotion, Produktion, Rollback, Provisionierung und Backups |
 | [Sicherheit](Sicherheit) | Sicherheitsmodell, Schutzmassnahmen und Audit-Historie |
 | [Bekannte offene Punkte](Bekannte-offene-Punkte) | Technische Schulden und bereits erledigte Punkte |
