@@ -2,16 +2,6 @@
 
 ## Noch offen
 
-- **Keine zentral ausgewertete Coverage-Metrik:** Die Suite ist inzwischen umfangreich
-  (Stand 2026-08-27: 56 Backend-Testdateien, 9 Abgabebox-Backend-Testdateien, 5
-  Vitest-Dateien und 9 Playwright-Szenarien), aber CI publiziert noch keinen
-  Coverage-Bericht und erzwingt keinen Schwellenwert. Aussagekräftige Fach- und
-  Sicherheitsfälle sind wichtiger als eine blosse Prozentzahl; trotzdem fehlt damit ein
-  systematischer Hinweis auf unbeabsichtigt ungetestete Bereiche.
-- **Audit-Log-Coverage muss bei neuen Mutationen aktiv geprüft werden:** Viele kritische
-  Aktionen sind erfasst, es gibt aber noch kein automatisches Inventar, das alle
-  schreibenden Endpunkte gegen erwartete Audit-Events abgleicht. Die API-Review-Checkliste
-  behandelt dies deshalb als Pflichtpunkt.
 - **Kein nachgewiesenes Offsite-Backup:** Lokale Dumps liegen standardmässig auf demselben
   Host wie die Datenbank. `backup_db.sh` unterstützt rclone, ein Remote muss aber
   organisatorisch ausgewählt, eingerichtet und durch regelmässige Restore-Tests geprüft
@@ -21,13 +11,23 @@
   On-Call-/Eskalationskette sind noch nicht vollständig dokumentiert bzw. umgesetzt.
 - **`focused-element-editor.tsx`** ist weiterhin eine sehr grosse Frontend-Datei und ein
   Kandidat für eine weitere fachliche Aufteilung, wenn sie weiter wächst.
-- **Doppelte Dokumentationssysteme:** Das Wiki ist nun die führende technische Quelle;
-  `docs-site/docs/technik/` existiert jedoch weiterhin und wird nicht automatisch
-  synchronisiert. Die Übergangsregeln stehen unter
-  [Dokumentationspflege](Dokumentationspflege).
 
 ## Erledigt
 
+- **Coverage-Bericht in CI** (2026-08-27): Backend und Abgabebox-Backend laufen mit
+  `pytest-cov` (`--cov-report=term-missing`), beide Frontends mit `vitest run --coverage`.
+  Bewusst ohne Schwellenwert-Gate — aussagekräftige Fach- und Sicherheitsfälle sind
+  wichtiger als eine blosse Prozentzahl, das war und bleibt der Massstab. Der Bericht
+  schafft nur Sichtbarkeit auf unbeabsichtigt ungetestete Bereiche.
+- **Automatisches Audit-Log-Inventar** (2026-08-27): `backend/scripts/check_audit_coverage.py`
+  scannt `app/api/routes/*.py` statisch nach schreibenden Endpunkten ohne direkt sichtbaren
+  `AuditService.log(...)`-Aufruf und läuft informativ (nicht blockierend) in CI. Schaut nur
+  eine Ebene tief (nicht in `app/services/*.py` hinein), ersetzt die manuelle
+  API-Review-Checkliste also nicht, ergänzt sie aber um eine automatische erste Sichtung.
+- **Doppelte Dokumentationssysteme** (2026-08-27): `docs-site/docs/technik/*` besteht nur
+  noch als kurze Verweisseiten auf dieses Wiki; `docs-site/docs/benutzer/` bleibt
+  unverändert bestehen (andere Zielgruppe). Übergangsregeln weiterhin unter
+  [Dokumentationspflege](Dokumentationspflege).
 - **Pagination auf List-Endpoints** (2026-07-29): Alle Haupt-Listen (Protokolle, Todos,
   Termine, Finanz-Transaktionen, Bussen, Teilnehmer) laden serverseitig per `skip`/`limit`
   und im Frontend automatisch beim Scrollen nach (`useInfiniteScroll`-Hook,

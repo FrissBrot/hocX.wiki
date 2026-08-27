@@ -250,6 +250,14 @@ Der Dependency-Audit ist aktuell bewusst nicht blockierend, weil bekannte Findin
 separat nachgeführt werden. Ergebnisse stehen in der Job-Zusammenfassung. Ein neu
 eingechecktes Secret blockiert dagegen den Merge.
 
+`backend-tests` und `abgabebox-backend-tests` laufen mit `pytest-cov`
+(`--cov-report=term-missing`), `frontend-build` mit `vitest run --coverage` für beide
+Frontends. Bewusst ohne Schwellenwert-Gate, siehe
+[Bekannte offene Punkte](Bekannte-offene-Punkte); die Coverage-Tabelle steht im jeweiligen
+Job-Log. `backend-tests` führt zusätzlich `backend/scripts/check_audit_coverage.py` aus,
+das schreibende Endpunkte ohne direkt sichtbaren `AuditService.log(...)`-Aufruf auflistet —
+ebenfalls informativ, nicht blockierend.
+
 ## Test der Release-Konfiguration
 
 `scripts/tests/test_release_config.sh` prüft unter anderem:
