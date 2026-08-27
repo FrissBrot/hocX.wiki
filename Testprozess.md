@@ -149,7 +149,7 @@ Der Befehl delegiert an `./scripts/e2e.sh all`. Der E2E-Runner:
 3. wartet auf die Health-Endpunkte aller vier Anwendungen;
 4. führt die Playwright-Tests in Chromium aus;
 5. sammelt bei Fehlern die Dienstlogs;
-6. entfernt anschließend Container, Volumes und `storage-e2e`.
+6. entfernt anschliessend Container, Volumes und `storage-e2e`.
 
 ### E2E-Adressen
 

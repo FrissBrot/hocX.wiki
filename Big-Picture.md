@@ -85,7 +85,7 @@ flowchart TB
 | `abgabebox-frontend` | Next.js App | Öffentliche, anmeldefreie Upload-Oberfläche | externe Personen ohne hocX-Account | kein eigener State, SSR-Fetches gegen `abgabebox-backend` |
 | `abgabebox-backend` | FastAPI | Upload-Annahme, Magic-Byte-Prüfung, ClamAV-Anbindung | `abgabebox-frontend` | `db` (restricted Rolle `hocx_abgabebox`), `storage/abgabebox-uploads` |
 | `clamav` | ClamAV | Virenscan aller Abgabebox-Uploads | `abgabebox-backend` | Volume `clamav_db` (Signaturdatenbank) |
-| `docs` | nginx + MkDocs (statischer Build) | diese Dokumentation | Team + Endnutzer | kein State |
+| `docs` | nginx + MkDocs (statischer Build) | separate ausgelieferte Dokumentationsseite; das GitHub-Wiki ist die führende technische Quelle | Team + Endnutzer | kein State |
 
 ## Domain → Service
 
@@ -93,7 +93,7 @@ flowchart TB
 |---|---|---|
 | `hocx.example.com` | `frontend` (alles) + `backend` (`/api`, `/docs`, `/openapi.json`) | Haupt-UI inkl. `/admin`, dazu die separat rate-limitierten Login-Routen `/api/auth/login` und `/api/admin/auth/login` |
 | `upload.example.com` | `abgabebox-frontend` (alles) + `abgabebox-backend` (`/api`) | `/api/public/*` (POST) hat ein eigenes, engeres Rate-Limit gegen Spam |
-| `docs.hocx.example.com` | `docs` | diese Seite |
+| `docs.hocx.example.com` | `docs` | separate MkDocs-Seite, nicht das GitHub-Wiki |
 | Custom-Domains einzelner Mandanten (z. B. `hocx.kundendomain.ch`) | `frontend`/`backend` | Router werden vom `backend` zur Laufzeit generiert und landen als Datei in `infra/traefik/dynamic`, die Traefik automatisch einliest |
 
 ## Zwei komplett getrennte Auth-/Datenwelten

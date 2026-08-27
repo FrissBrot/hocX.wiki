@@ -2,23 +2,29 @@
 
 ## Noch offen
 
-- **Testabdeckung ist noch dünn.** Seit 2026-07-29 gibt es ein erstes Backend-Testfundament
-  (`backend/tests/`, pytest, Rollback-sichere DB-Fixture, CI-Gate), aber bisher nur 8 Tests
-  für zwei Bereiche: Tenant-Scoping bei Finanzen/Bussen und die Pagination-Logik. Es fehlen
-  noch Tests für Protocol/Todo-Tenant-Scoping, Auth-Flows und alles Frontend (kein
-  Playwright-Test vorhanden).
-- **Audit-Log-Coverage ist nicht vollständig.** Seit 2026-07-29 werden Finanz-Transaktionen,
-  Bussen, Todo-Statuswechsel/-Löschungen, alle Export-Routen sowie die wichtigsten
-  Admin-Panel-Aktionen (Mandant löschen/exportieren/importieren, User-Merge) protokolliert.
-  Nicht erfasst sind bisher: Mandant anlegen/bearbeiten/klonen, Platform-Admin-Konten
-  anlegen/bearbeiten, Mandanten-Benutzerrollen ändern.
-- **`ensure_runtime_columns()`** in `main.py` ist seit Migration `0007_runtime_columns` nur
-  noch ein No-Op (alte Logik liegt zu Referenzzwecken noch als
-  `_legacy_ensure_runtime_columns_DO_NOT_USE()` daneben). Aufräumen steht noch aus.
-- **`focused-element-editor.tsx`** (nach dem ProtocolEditor-Split, siehe unten) ist mit
-  gut 3200 Zeilen weiterhin die mit Abstand grösste Frontend-Datei. Funktioniert, ist aber
-  ein Kandidat für eine weitere Aufteilung (z. B. Matrix-Zeilen-Logik vs.
-  Formular-Zeilen-Logik vs. Event-Block-Logik als eigene Dateien), falls sie weiter wächst.
+- **Keine zentral ausgewertete Coverage-Metrik:** Die Suite ist inzwischen umfangreich
+  (Stand 2026-08-27: 56 Backend-Testdateien, 9 Abgabebox-Backend-Testdateien, 5
+  Vitest-Dateien und 9 Playwright-Szenarien), aber CI publiziert noch keinen
+  Coverage-Bericht und erzwingt keinen Schwellenwert. Aussagekräftige Fach- und
+  Sicherheitsfälle sind wichtiger als eine blosse Prozentzahl; trotzdem fehlt damit ein
+  systematischer Hinweis auf unbeabsichtigt ungetestete Bereiche.
+- **Audit-Log-Coverage muss bei neuen Mutationen aktiv geprüft werden:** Viele kritische
+  Aktionen sind erfasst, es gibt aber noch kein automatisches Inventar, das alle
+  schreibenden Endpunkte gegen erwartete Audit-Events abgleicht. Die API-Review-Checkliste
+  behandelt dies deshalb als Pflichtpunkt.
+- **Kein nachgewiesenes Offsite-Backup:** Lokale Dumps liegen standardmässig auf demselben
+  Host wie die Datenbank. `backup_db.sh` unterstützt rclone, ein Remote muss aber
+  organisatorisch ausgewählt, eingerichtet und durch regelmässige Restore-Tests geprüft
+  werden.
+- **Observability ist überwiegend host- und logbasiert:** Healthchecks, Error-Logs und
+  `pg_stat_statements` existieren, aber zentrale Metriken, Alarmierung und eine definierte
+  On-Call-/Eskalationskette sind noch nicht vollständig dokumentiert bzw. umgesetzt.
+- **`focused-element-editor.tsx`** ist weiterhin eine sehr grosse Frontend-Datei und ein
+  Kandidat für eine weitere fachliche Aufteilung, wenn sie weiter wächst.
+- **Doppelte Dokumentationssysteme:** Das Wiki ist nun die führende technische Quelle;
+  `docs-site/docs/technik/` existiert jedoch weiterhin und wird nicht automatisch
+  synchronisiert. Die Übergangsregeln stehen unter
+  [Dokumentationspflege](Dokumentationspflege).
 
 ## Erledigt
 
@@ -33,8 +39,8 @@
   `chart-block-renderer.tsx`, `focused-element-editor.tsx` und `session-todos-section.tsx`
   (alle unter `frontend/components/protocol/`). Reine Verschiebung ohne Logikänderung.
   `AppShell` (555 Zeilen) wurde bewusst nicht angefasst, war schon klein genug.
-- ~~Keine automatisierten Tests~~ — Grundgerüst existiert jetzt, siehe "Noch offen" oben für
-  den aktuellen Abdeckungsgrad.
+- ~~Keine automatisierten Tests~~ — Backend, Abgabebox, beide Frontends, Migrationen,
+  Deploy-Skripte und zentrale Browserflüsse laufen in CI. Siehe [Testprozess](Testprozess).
 - ~~Async PDF-Export~~ — bei Überprüfung stellte sich heraus, dass der Export bereits
   `asyncio.create_subprocess_exec` nutzt und den Worker-Prozess nicht blockiert.
 - ~~Finanzbeträge als `float` statt `Decimal`~~ — bei Überprüfung stellte sich heraus, dass

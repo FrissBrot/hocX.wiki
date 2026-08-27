@@ -4,6 +4,9 @@
 > Interaktionen siehe [Big Picture](Big-Picture). Diese Seite beschreibt Stack und
 > Prinzipien in Textform.
 
+Für die Struktur innerhalb von Backend und Frontend siehe
+[Code-Architektur](Code-Architektur).
+
 ## Stack
 
 - **Backend**: FastAPI + SQLAlchemy 2.x + Python 3.13, Migrationen via Alembic
@@ -26,7 +29,7 @@
 | `frontend` | Next.js-Hauptanwendung (Kunden-UI + Admin-Panel unter `/admin`) |
 | `abgabebox-backend` / `abgabebox-frontend` | Öffentliche Abgabebox, eigene Codebase |
 | `clamav` | Virenscan für Uploads |
-| `docs` | Diese Dokumentation (statischer MkDocs-Build hinter nginx) |
+| `docs` | separate Benutzer-/Legacy-Dokumentation als statischer MkDocs-Build hinter nginx |
 
 ## Multi-Tenancy
 

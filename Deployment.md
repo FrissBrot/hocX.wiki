@@ -188,7 +188,7 @@ einzelnen Schritt rückwärtskompatibel und Rollback ohne Backup-Restore möglic
 
 **Bekannte Ausnahme (Audit I6, 2026-08-16):** `backend/alembic/versions/0018_cycle_config.py`
 migriert Daten und entfernt die alten Spalten im selben Schritt (plus ein
-downgrade-unfähiges `DELETE` verwaister Zeilen) - verstößt gegen diese Regel, ist aber
+downgrade-unfähiges `DELETE` verwaister Zeilen) - verstösst gegen diese Regel, ist aber
 bereits produktiv angewendet und wird nicht nachträglich umgeschrieben. Nur als Beleg
 stehen gelassen, dass die Regel oben nicht rückwirkend gilt, aber für alle künftigen
 Migrationen bindend bleibt.
@@ -344,7 +344,7 @@ Fehlern mit Exit-Code ≠ 0 ab (wichtig für Cron-Fehlerbenachrichtigung/Monitor
 
 ### `scripts/cleanup_storage.sh`
 
-- **Zweck**: räumt ausschließlich `storage/exports/` (generierte PDF/LaTeX-Exportdateien)
+- **Zweck**: räumt ausschliesslich `storage/exports/` (generierte PDF/LaTeX-Exportdateien)
   nach Alter auf. Bewusst **nicht** angefasst werden `storage/tenant_imports`,
   `storage/tenant_clones` und `storage/abgabebox-uploads` - das sind laut Code- und
   Live-DB-Prüfung permanente Speicherorte für echte Mandantendaten, keine Temp-Dateien
@@ -353,7 +353,7 @@ Fehlern mit Exit-Code ≠ 0 ab (wichtig für Cron-Fehlerbenachrichtigung/Monitor
   würde, ohne etwas zu löschen.
 - **Env-Var**: `RETENTION_DAYS` (Default 30).
 - **Schreibt/löscht**: Dateien älter als `RETENTION_DAYS` Tage unter `storage/exports/`
-  (außer `.gitkeep`) sowie danach leer gewordene Unterverzeichnisse; Ausgabe geht nach
+  (ausser `.gitkeep`) sowie danach leer gewordene Unterverzeichnisse; Ausgabe geht nach
   stdout/stderr (kein eigenes Logfile im Skript, daher beim Cron-Eintrag umleiten).
 - **Empfohlener Cron-Zeitplan**: täglich 03:45 Uhr, also nach `backup_db.sh`, damit ein
   Backup immer vor einer Cleanup-Runde derselben Nacht liegt:
