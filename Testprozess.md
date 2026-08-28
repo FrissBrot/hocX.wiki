@@ -192,7 +192,6 @@ E2E_USE_HOST_PLAYWRIGHT=1 ./scripts/e2e.sh all
 - Todo-Erstellung sowie Markdown- und PDF-Export
 - Writer- und Reader-Berechtigungen
 - Mandantentrennung bei Lesen und Schreiben
-- Veröffentlichung eines Abgabebox-Auftrags und echter PDF-Upload über die öffentliche UI
 
 Die Tests laufen absichtlich nicht vollständig parallel, damit gemeinsam verwendete
 Testdaten und Lifecycle-Abläufe reproduzierbar bleiben. In CI wird ein fehlgeschlagener

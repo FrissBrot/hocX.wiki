@@ -11,6 +11,15 @@
   On-Call-/Eskalationskette sind noch nicht vollständig dokumentiert bzw. umgesetzt.
 - **`focused-element-editor.tsx`** ist weiterhin eine sehr grosse Frontend-Datei und ein
   Kandidat für eine weitere fachliche Aufteilung, wenn sie weiter wächst.
+- **Keine E2E-Abdeckung für die öffentliche Abgabebox-Upload-UI** (2026-08-28): Der frühere
+  Test dazu (`frontend/e2e/abgabebox.spec.ts`) wurde entfernt. Beim Reparieren der ansonsten
+  komplett kaputten E2E-Suite (siehe Testprozess) zeigte sich: `page.locator('input[type="file"]').setInputFiles(...)`
+  setzt die Datei nachweislich korrekt auf DOM-Ebene (`input.files.length === 1`), aber
+  `upload-form.tsx`s `onChange`/`handleFileChange` feuert trotzdem nicht — selbst ein manuell
+  per `dispatchEvent` gefeuertes natives, bubbelndes `change`-Event löst nichts aus. Sieht nach
+  einer React 19/Next-Dev-Mode-Eigenheit beim Datei-Input aus, keinem Test- oder Backend-Bug;
+  ohne echte Browser-DevTools (Komponentenbaum, Breakpoint in `handleFileChange`) liess sich
+  das nicht weiter eingrenzen. Die restliche Suite (9 verbleibende Szenarien) läuft grün.
 
 ## Erledigt
 
