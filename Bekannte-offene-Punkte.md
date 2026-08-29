@@ -11,6 +11,22 @@
   On-Call-/Eskalationskette sind noch nicht vollständig dokumentiert bzw. umgesetzt.
 - **`focused-element-editor.tsx`** ist weiterhin eine sehr grosse Frontend-Datei und ein
   Kandidat für eine weitere fachliche Aufteilung, wenn sie weiter wächst.
+- **`backend-tests` in GitHub Actions bleibt rot** (2026-08-28): 3 der 501 Backend-Tests
+  (`test_export_pdf_of_empty_protocol_does_not_crash`,
+  `test_export_pdf_typical_protocol_produces_a_real_pdf`,
+  `test_export_pdf_end_to_end_still_produces_a_real_pdf_with_batch_titles`) schlagen nur auf
+  dem GitHub-hosted Runner fehl, nicht lokal und nicht im echten Docker-Deploy. Ursache:
+  `export_service.py`s pdflatex-Aufruf läuft mit `-cnf-line=openin_any=p` (Paranoid-Modus,
+  blockiert `\input`/`\openin` ausserhalb des Compile-Verzeichnisses gegen
+  Template-gesteuertes Auslesen beliebiger Dateien) und übergibt Haupt-Datei sowie
+  `-output-directory` als absolute Pfade. Auf dem Runner (Ubuntu-`texlive`-Paket) lehnt
+  kpathsea das ab ("Not reading from .../main.tex (openin_any = p)"), auf Debian-Paketen
+  (lokale Docker-Images, Produktions-Image) nicht. Ein Versuch, stattdessen relative Pfade
+  zu übergeben (der Prozess läuft ohnehin mit `cwd` im Compile-Verzeichnis), hat lokal einen
+  anderen, korrekt-relativen `\input`-Bezug im generierten `main.tex` neu kaputt gemacht und
+  wurde verworfen, bevor er auf CI verifiziert war. Braucht direkten Zugriff auf einen
+  GitHub-hosted Runner (oder ein Ubuntu-Image mit exakt demselben `texlive`-Paketstand) zum
+  Nachvollziehen, nicht nur Vermutungen von aussen.
 - **Keine E2E-Abdeckung für die öffentliche Abgabebox-Upload-UI** (2026-08-28): Der frühere
   Test dazu (`frontend/e2e/abgabebox.spec.ts`) wurde entfernt. Beim Reparieren der ansonsten
   komplett kaputten E2E-Suite (siehe Testprozess) zeigte sich: `page.locator('input[type="file"]').setInputFiles(...)`
