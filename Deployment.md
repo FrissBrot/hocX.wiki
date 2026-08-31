@@ -73,6 +73,14 @@ Stacks vor gesetztem DNS kann dieses Limit auslösen - dann muss man bis zu 1h w
 bevor ein neuer Zertifikatsversuch klappt. Betrifft nur die neue Domain, nicht die
 bereits laufenden Zertifikate der anderen Umgebungen.
 
+Alternative für Hosts, die gar nicht öffentlich erreichbar sein sollen (z.B. ein privater
+Test-Host, analog zum Admin-Zugang): `TRAEFIK_WEB_BIND`/`TRAEFIK_WEBSECURE_BIND=127.0.0.1`
+und `TRAEFIK_CERTRESOLVER=letsencryptdns` in `.env` setzen, siehe
+[Konfiguration](Konfiguration#test-host-komplett-privat-betreiben-wie-der-admin-zugang).
+Dann entfällt die HTTP-01-Rate-Limit-Problematik komplett, da die Zertifikate über
+DNS-01 bezogen werden - der Host braucht dann aber einen eigenen OpenZiti-Tunnel (oder
+vergleichbar) für jeglichen Zugriff, auch für Tester.
+
 ## 1. Candidate-Images manuell bauen
 
 1. Alle Änderungen sind auf `main` gemerged und die PR-CI ist gruen.

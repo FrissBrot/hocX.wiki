@@ -27,8 +27,33 @@ privilegierten Alembic-Verbindung arbeiten.
 | `TRAEFIK_DOCS_DOMAIN` | weiterhin betriebene MkDocs-Seite |
 | `ACME_EMAIL` | Let's-Encrypt-Kontakt |
 | `CF_DNS_API_TOKEN` | auf die DNS-Zone beschränktes Cloudflare-Token |
+| `TRAEFIK_WEB_BIND`, `TRAEFIK_WEBSECURE_BIND` | Host-Bind-Adresse für Port 80/443, Default `0.0.0.0` (öffentlich) |
+| `TRAEFIK_CERTRESOLVER` | Certresolver für alle Nicht-Admin-Router, Default `letsencrypt` (HTTP-01) |
 
 Vor dem ersten Start einer externen Domain muss DNS bereits auf den Host zeigen.
+
+### Test-Host komplett privat betreiben (wie der Admin-Zugang)
+
+Wenn ein Host nicht öffentlich im Internet stehen soll, sondern wie der Platform-Admin-Zugang
+ausschliesslich über einen privaten OpenZiti-Tunnel erreichbar sein soll:
+
+```
+TRAEFIK_WEB_BIND=127.0.0.1
+TRAEFIK_WEBSECURE_BIND=127.0.0.1
+TRAEFIK_CERTRESOLVER=letsencryptdns
+```
+
+Damit binden Port 80 und 443 nur noch an `127.0.0.1` (wie bereits `TRAEFIK_ADMIN_PORT`) und alle
+Router beziehen ihre Zertifikate über die Cloudflare-DNS-01-Challenge statt über die öffentlich
+nicht mehr erreichbare HTTP-01-Challenge. `CF_DNS_API_TOKEN` muss dafür gesetzt sein (ohnehin
+für den Admin-Zugang erforderlich). Die Traefik-/Compose-Seite ist damit erledigt - den
+eigentlichen OpenZiti-Service, der `127.0.0.1:443` auf dem Host für berechtigte Clients
+freigibt, muss man zusätzlich genauso einrichten, wie es für den Admin-Port (`127.0.0.1:8443`)
+bereits gemacht wurde; das ist Teil der OpenZiti-Netzwerkkonfiguration ausserhalb dieses Repos.
+Ohne diesen Tunnel ist der Host danach für alle - auch berechtigte Tester - unerreichbar.
+
+Für Prod bleiben beide Bind-Variablen und `TRAEFIK_CERTRESOLVER` ungesetzt (Default: öffentlich,
+HTTP-01) - diese Einstellung ist unabhängig pro Host über die jeweilige `.env`.
 
 ## Frontend und Version
 
