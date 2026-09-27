@@ -53,21 +53,45 @@ Strassentyp, Steigung) ist als SQL-Ausdruck direkt an pgRouting übergebbar.
 
 Konsequenzen:
 
-- `postgres:16` → `postgis/postgis:16-3.x` in allen Compose-Dateien (dev/e2e/release).
-- Routen-Geometrie wird als echter PostGIS-`geometry`-Typ gespeichert, nicht als
-  WKT/GeoJSON-Text.
-- Das Wegenetz (swissTLM3D-Wanderwege + sonstige begehbare Wege) wird per Import-Skript
-  in `routing_ways`/`routing_ways_vertices_pgr`-Tabellen geladen; Reimport bei
-  swissTLM3D-Jahresupdate ist ein periodischer, mandantenübergreifender Wartungsjob
-  (kein Tenant-Bezug – Basisdaten).
-- Eine berechnete Route wird inklusive der verwendeten Routingparameter und der
-  Wegenetz-Version gespeichert, damit ein späteres Datenupdate bestehende Touren nicht
-  rückwirkend verändert (siehe Auftrag: „Route und Routingparameter müssen gespeichert
-  werden").
-- Rechenintensive Berechnungen (Routing, Höhenprofil, Kartendruck) laufen in einem
-  eigenen `wanderplaner-worker`-Service nach dem Vorbild `photo-analysis-worker`
-  (eigene minimal-privilegierte DB-Rolle, Job-Tabelle mit Status-Polling), nicht
-  synchron im Request-Handler des Hauptbackends.
+- `postgres:16` → `pgrouting/pgrouting:16-3.5-3.6` in allen Compose-Dateien (dev/e2e/release;
+  Migration 0097 hatte zunächst nur `postgis/postgis` gesetzt, Migration 0098 braucht
+  zusätzlich pgRouting). **Nicht** `pgrouting/pgrouting:*-4.0` verwenden: pgRouting 4.0 hat
+  `pgr_createTopology()` ersatzlos entfernt (seit 3.8 deprecated), auf das
+  `scripts/import_routing_network.py` sich stützt - 3.6 ist die neueste Version, die die
+  Funktion noch hat. Bringt (wie `postgis/postgis`) automatisch `postgis_tiger_geocoder`/
+  `postgis_topology`-Tabellen mit, die testweise in `test_schema_drift.py` als bekannt-
+  unrelevant gelistet sind.
+- Routen-Geometrie wird als echter PostGIS-`geometry`-Typ gespeichert (`routing_edge.geom`,
+  `hiking_tour_route_leg.geom`), nicht als WKT/GeoJSON-Text.
+- Das Wegenetz (swissTLM3D-Wanderwege + sonstige begehbare Wege) wird per
+  `scripts/import_routing_network.py` aus einer GeoJSON-Datei (3D-Koordinaten, wie ein
+  swissTLM3D-Export sie liefert) in `routing_edge` geladen; `pgr_createTopology()` befüllt
+  `source`/`target` und legt `routing_edge_vertices_pgr` an. Ein swissTLM3D-Bulk-Export nach
+  diesem GeoJSON-Schema zu konvertieren ist nicht Teil des Skripts (abhängig von der jeweils
+  aktuellen swissTLM3D-Attributstruktur). Das Skript läuft mit der Admin-DB-Rolle
+  (TRUNCATE/DDL-nahe Rechte), nicht mit der eingeschränkten App-Laufzeitrolle. Reimport bei
+  swissTLM3D-Jahresupdate ist ein periodischer, mandantenübergreifender Wartungsschritt
+  (kein Tenant-Bezug – Basisdaten), ersetzt das komplette Netz.
+- Kostenspalten (`cost_<profil>`/`reverse_cost_<profil>`, je Richtung wegen Auf-/Abstieg)
+  werden beim Import aus `app/core/routing_cost.py` vorberechnet, nicht zur Laufzeit -
+  `pgr_dijkstra` liest nur die passende Spalte fürs gewählte Profil. Für jedes Paar
+  aufeinanderfolgender Wegpunkte wird ein eigenes `hiking_tour_route_leg` berechnet (nicht
+  eine einzige Gesamtroute) - das ist die natürliche Grundlage der späteren
+  Marschzeittabelle (Phase 3) und lässt einen einzelnen eingefügten Wegpunkt (Phase 4/5) nur
+  seine beiden angrenzenden Legs neu berechnen.
+- Eine berechnete Route (`hiking_tour_route_leg`, eigene Geometrie-Kopie) bleibt bei einem
+  späteren Netz-Reimport unverändert - keine Live-Referenz auf `routing_edge` (siehe
+  Auftrag: „Route und Routingparameter müssen gespeichert werden, damit eine bestehende Tour
+  nicht unerwartet verändert wird").
+- Punkt-Snapping auf den nächsten Netzknoten (`routing_edge_vertices_pgr`), nicht die
+  nächste Kante mit virtuellem Einfügepunkt (`pgr_withPoints` wäre präziser) - bewusst
+  vereinfacht für Phase 2, bei einem dichten Wegenetz i.d.R. nur wenige Meter Abweichung.
+- Routing läuft **synchron** im Request-Handler (`POST /hiking-tours/{id}/route`), kein
+  eigener `wanderplaner-worker`: `pgr_dijkstra` ist eine performante SQL-Funktion, bei
+  landesweitem Wegenetz keine Größenordnung, die einen asynchronen Job rechtfertigt (anders
+  als der ursprünglich in Phase 0 erwogene Worker). Ein eigener Compute-Service (Vorbild
+  `photo-analysis-worker`) bleibt für Phase 6 vorgesehen, wo Kartendruck (Rasterkompositierung
+  + PDF) tatsächlich mehrere Sekunden dauern kann.
 
 ## Marschzeitberechnung (Leistungskilometer)
 
@@ -114,17 +138,48 @@ Wegpunkte, Alternativrouten) erhalten einen Verifizierungsstatus
 (`AUTO_DETECTED` / `NEEDS_VERIFICATION` / `VERIFIED` / `REJECTED`) und werden im
 Frontend nie als geprüfte Tatsache dargestellt. Details siehe Auftrag Abschnitt 10–11.
 
+## Karte (Frontend)
+
+MapLibre GL JS gegen den offiziellen swisstopo-Vector-Tile-Style, direkt im Browser (kein
+Server-Proxy). Das brauchte zwei gezielte Erweiterungen der bestehenden strikten CSP
+(`next.config.mjs`): `connect-src` um `https://*.geo.admin.ch` (Style/Sprites/Tiles/Fonts
+werden CDN-gesharded über nummerierte Subdomains wie `vectortiles0-4.geo.admin.ch`
+ausgeliefert - ein einzelner Host reicht nicht) und `worker-src 'self' blob:` (MapLibre
+parst Tiles in einem aus einer `blob:`-URL erzeugten Web-Worker, ohne `worker-src` fällt CSP
+auf `script-src` zurück und blockiert das). Wegpunkt-Marker sind per JS gesetzte
+Custom-Property-Farben (`--wanderplaner-marker-color`, `design-ok`), keine Design-Tokens -
+Laufzeitfarbe je Wegpunkt-Typ.
+
 ## Offene Punkte
 
 - Exakte swissTLM3D-Objektklassen/Layer-IDs für Hütten, Parkplätze, Wasserstellen,
   ÖV-Haltestellen noch nicht bis auf Layer-ID-Ebene verifiziert.
+- Kein echter swissTLM3D-Import bisher ausgeführt - Tests/lokale Verifikation laufen gegen
+  ein handgebautes Fixture-Netz (`backend/tests/fixtures/routing_network_sample.geojson`,
+  sechs Kanten bei Zug). Die swissTLM3D→GeoJSON-Konvertierung für einen echten Import ist
+  noch offen (siehe `scripts/import_routing_network.py`-Docstring).
 
-## Stand Phase 1
+## Stand
 
-Umgesetzt: PostGIS-Extension, `hiking_tour`/`hiking_tour_waypoint` (Migration 0097),
-Feature-Flag `wanderplaner` (Opt-in, kein Backfill), Tour-CRUD inkl. Start/Ziel/Via-Punkten
-über `/api/hiking-tours` (Backend-Tests: `test_hiking_tour_service.py`,
-`test_feature_gating.py`), Basis-UI unter `/wanderplaner` (Liste + Detail, DataTable/Modal,
-Koordinaten vorerst als Zahlenfelder statt Karte) mit Playwright-E2E-Test
-(`e2e/wanderplaner.spec.ts`). Kein Routing, keine Karte, keine Marschzeit/Analyse/Druck -
-das sind Phase 2 (Karte + Routing), 3 (Höhenprofil + Marschzeit) und 6 (Print).
+**Phase 1** (Datenmodell + Basis): PostGIS-Extension, `hiking_tour`/`hiking_tour_waypoint`
+(Migration 0097), Feature-Flag `wanderplaner` (Opt-in, kein Backfill), Tour-CRUD inkl.
+Start/Ziel/Via-Punkten über `/api/hiking-tours`.
+
+**Phase 2** (Karte + Routing): pgRouting-Extension, `routing_edge`/
+`routing_edge_vertices_pgr`/`routing_network_meta`/`hiking_tour_route_leg` (Migration 0098),
+Kostenfunktion (`app/core/routing_cost.py`, unit-getestet), `RoutingService` (pgr_dijkstra,
+Punkt-Snapping, Fallback-Fehlerbehandlung für „kein Routing möglich"), Import-Skript +
+Test-Fixture-Netz, `POST /hiking-tours/{id}/route`. Frontend: `HikingTourMap`
+(MapLibre), Tour-Erstellung/Via-Punkte per Kartenklick, Wegpunkte per Ziehen verschiebbar,
+Routenlinie + Distanz/Aufstieg/Abstieg-Summary.
+
+Tests: Backend-Unit (`test_routing_cost.py`, `test_hiking_tour_service.py`,
+`test_feature_gating.py`), Backend-Integration gegen das Fixture-Netz
+(`test_routing_service.py`), ein Frontend-Komponententest, ein Playwright-E2E-Test
+(`e2e/wanderplaner.spec.ts`, kompletter Flow inkl. Kartenklicks und Routenberechnung). Manuell
+im Browser gegen echte swisstopo-Dienste verifiziert (Light/Dark, Kartenlayer/Route/Marker
+korrekt).
+
+Noch nicht umgesetzt: Höhenprofil/Marschzeit, automatische Wegpunkte/Pausen/
+Entscheidungspunkte/Ausstiege, Verifizierungsstatus/Rekognoszierung, Druck, GPX - das sind
+Phase 3–7.
