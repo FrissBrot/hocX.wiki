@@ -25,6 +25,7 @@
     - [Backups und Cleanup](Deployment#10-backup--und-cleanup-cronjobs)
   - [Sicherheit](Sicherheit)
   - [Bekannte offene Punkte](Bekannte-offene-Punkte)
+  - [Wanderplaner](Wanderplaner)
 
 ---
 
