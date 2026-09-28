@@ -180,6 +180,50 @@ Tests: Backend-Unit (`test_routing_cost.py`, `test_hiking_tour_service.py`,
 im Browser gegen echte swisstopo-Dienste verifiziert (Light/Dark, Kartenlayer/Route/Marker
 korrekt).
 
-Noch nicht umgesetzt: Höhenprofil/Marschzeit, automatische Wegpunkte/Pausen/
-Entscheidungspunkte/Ausstiege, Verifizierungsstatus/Rekognoszierung, Druck, GPX - das sind
-Phase 3–7.
+**Phase 3** (Höhenprofil + Marschzeit): Migration 0099 fügt `elevation_m`/`break_minutes`/
+`break_reason` auf `hiking_tour_waypoint` sowie `elevation_profile_json`/
+`elevation_profile_fetched_at` auf `hiking_tour` hinzu.
+
+- `app/core/swiss_coords.py`: WGS84↔LV95-Umrechnung nach den offiziellen swisstopo-
+  Näherungsformeln (keine `pyproj`-Abhängigkeit) - `profile.json` akzeptiert ausschliesslich
+  LV95/LV03 (`sr=2056`/`21781`), nicht WGS84 (`sr=4326` liefert HTTP 400). Unit-getestet
+  inkl. Rundreise-Test.
+- `app/services/elevation_service.py`: `fetch_profile()` ruft `profile.json` per POST mit der
+  konkatenierten Routen-Geometrie auf (Redis-gecacht, 30 Tage TTL, `MAX_POINTS=5000`),
+  `ElevationProfileService.fetch_and_store()` speichert das Profil auf der Tour und befüllt
+  `elevation_m` je Wegpunkt über die kumulierte Distanz entlang der Route zurück. Fehler vom
+  Höhendienst (Netzwerk/Timeout/kaputte Antwort) werden als `ElevationServiceError`
+  gebündelt und in der Route mit `from exc` in eine `HTTPException(422)` übersetzt (siehe
+  CLAUDE.md „Zentrale Fehlererfassung" - landet damit korrekt in `system_error_log`, statt
+  spurlos zu verschwinden).
+- `app/core/march_time.py`: Leistungskilometer-Formel (siehe Abschnitt oben) plus
+  `build_march_table()` - reine, unit-getestete Domainlogik ohne DB-Zugriff. Gegen die
+  echten Zeilen aus `Marschtabelle_Zeitberechnung.xlsx` exakt nachgerechnet (nicht nur
+  gegen die Formel selbst).
+- **Bewusst nicht persistiert**: Die Marschzeittabelle wird bei jedem `GET
+  .../march-table`-Aufruf live aus den gespeicherten Route-Legs/Wegpunkten/Pausen neu
+  berechnet, nicht in der DB abgelegt. Grund: sie hängt von Distanz/Höhenmeter je Leg,
+  Geschwindigkeitsfaktor und manuellen Pausen ab - all das kann sich unabhängig ändern
+  (Route neu berechnet, Pause angepasst), eine gespeicherte Tabelle würde sonst
+  veralten, ohne dass es sichtbar wäre. Nur echte Nutzereingaben (`break_minutes`/
+  `break_reason`) und der teure externe Höhenprofil-Abruf werden persistiert.
+- Frontend: `HikingTourElevationChart` (Recharts `AreaChart`, gleiches Muster wie
+  `protocol/chart-block.tsx`), `HikingTourMarchTable` (`DataTable`, 14 Spalten inkl.
+  Wegpunktname), Kartenmarker-Hover-Sync (`HikingTourMap`-Prop `highlightPoint`, eigener
+  Marker unabhängig von den Wegpunkt-Markern, löst kein `fitBounds` aus). Pausen sind direkt
+  in der Wegpunkt-Tabelle editierbar (Zahlenfeld, `onBlur` speichert per PATCH).
+
+Tests: `test_swiss_coords.py`, `test_elevation_service.py` (mockt `urllib.request.urlopen`,
+echtes Test-Redis fürs Caching), `test_march_time.py` (inkl. exakter xlsx-Referenzzeilen),
+ein Frontend-Komponententest für `HikingTourMarchTable`. Kein neuer Playwright-E2E-Fall für
+diesen Flow: „Route berechnen" schlägt in der E2E-Umgebung mangels importiertem Wegenetz
+bereits erwartungsgemäss fehl (siehe Phase-2-Notiz in `e2e/wanderplaner.spec.ts`), Höhenprofil/
+Marschzeit werden im UI nur bei vorhandenen Route-Legs angezeigt und sind damit dort nicht
+erreichbar. Aus demselben Grund (kein isolierter, browserfähiger E2E-Stack für diesen
+Branch verfügbar, ohne den bereits laufenden, gemeinsam genutzten `hocx-e2e`-Stack eines
+anderen Agenten zu stören) wurde für Phase 3 auf den sonst verbindlichen Light/Dark-
+Playwright-Screenshot-Check verzichtet; alle neuen CSS-Klassen verwenden ausschliesslich
+bestehende, bereits Light/Dark-geprüfte Tokens/Muster (siehe `check-design-rules.py: ok`).
+
+Noch nicht umgesetzt: automatische Wegpunkte/Pausen/Entscheidungspunkte/Ausstiege,
+Verifizierungsstatus/Rekognoszierung, Druck, GPX - das sind Phase 4–7.
