@@ -225,5 +225,78 @@ anderen Agenten zu stören) wurde für Phase 3 auf den sonst verbindlichen Light
 Playwright-Screenshot-Check verzichtet; alle neuen CSS-Klassen verwenden ausschliesslich
 bestehende, bereits Light/Dark-geprüfte Tokens/Muster (siehe `check-design-rules.py: ok`).
 
-Noch nicht umgesetzt: automatische Wegpunkte/Pausen/Entscheidungspunkte/Ausstiege,
-Verifizierungsstatus/Rekognoszierung, Druck, GPX - das sind Phase 4–7.
+**Phase 4** (automatische Analyse): Migration 0100 fügt `auto_generated`, `verification_status`
+(CHECK, nur für sicherheitsrelevante Kinds gesetzt), `decision_metrics_json`,
+`exit_metrics_json` auf `hiking_tour_waypoint` hinzu. `break_reason` (Migration 0099) bleibt
+unverändert BREAK-spezifisch, wie dort schon vorgesehen.
+
+- `app/core/waypoint_detection.py`: `detect_direction_changes()` (Peilungsänderung über ein
+  gemitteltes Fenster, Kandidaten-Cluster innerhalb 300 m zusammengefasst) und
+  `detect_climb_segments()` (zusammenhängende Aufstiegsabschnitte ab 150 Hm, kurze
+  Gegenanstiege bis 20 Hm unterbrechen einen Abschnitt nicht) - beides rein aus dem
+  Höhenprofil (Phase 3), keine DB-Abhängigkeit, unit-getestet mit synthetischen Profilen.
+- **Pass/Gipfel/Hütte/Wasserstelle (Auftrag Abschnitt 7) sind noch nicht automatisch
+  erkennbar** - das bräuchte einen swisstopo-POI-Datensatz, dessen genaue Objektklassen/
+  Layer-IDs laut "Offene Punkte" oben seit Phase 2 nicht verifiziert sind. Kein separates
+  Schema dafür angelegt (keine Daten, keine Testbarkeit) - das ist derselbe offene
+  Betriebsschritt wie der swissTLM3D-Wegenetz-Import, nicht Teil dieser Phase.
+- `app/core/break_planning.py`: `suggest_breaks()` - Pause nach spätestens 105 Minuten ohne
+  Rast, bevorzugt am nächsten erkannten Aufstiegsende, sonst am nächstgelegenen flachen
+  Abschnitt (Gefälle < 8 % über 100 m); Grund im geforderten Format ("Nach 1h42 Marschzeit
+  und 610 hm Aufstieg; geeigneter flacher Abschnitt."). Reine Funktion, gegen die
+  Marschzeittabelle plus die erkannten Aufstiegsabschnitte, unit-getestet.
+- `app/core/decision_points.py`: ein Entscheidungspunkt vor jedem längeren Aufstieg
+  (`find_decision_candidates()`), ersatzweise bei ungefähr halber Strecke ohne Aufstieg.
+  `compute_decision_metrics()` berechnet Zeit vom Start/bis Ziel/zurück (Rückweg tauscht
+  Auf-/Abstieg - eigene Leistungskilometer-Berechnung, nicht einfach dieselbe Zeit rückwärts)
+  sowie den nächsten Ausstieg, falls einer gefunden wurde. Formulierungen bewusst vorsichtig
+  ("etwa", "ungefähr") - die Software liefert Entscheidungshilfe, keine Garantie (Auftrag:
+  "Markiere nicht leichtfertig einen mathematischen Punkt als absoluten 'Point of no
+  Return'").
+- `app/services/emergency_exit_service.py`: sucht ab einem Punkt im bestehenden
+  `routing_edge`-Netz (Migration 0098) nach der nächsten Kante mit `wegtyp = 'normalstrasse'`
+  (`pgr_drivingDistance` für die Vorauswahl günstiger Zielknoten, `pgr_dijkstra` für die
+  exakte Distanz/Auf-/Abstieg-Nachrechnung) - **kein separater Strassendatensatz nötig**,
+  das Wegenetz kennt Strassenkanten bereits aus `app/core/routing_cost.py`
+  ("normalstrasse" ist ein bekannter `wegtyp`, eigener Kostenfaktor je Profil). Liefert nur
+  Kandidaten; das Pflicht-Disclaimer-Label ("Potenzieller Fahrzeug-Ausstieg – vor der Tour
+  prüfen") setzt die aufrufende Schicht, nie eine Aussage über echte Befahrbarkeit/Schranken/
+  Saison (Auftrag Abschnitt 10). Integrationstest gegen das Fixture-Netz, das dafür schon in
+  Phase 2 eine `normalstrasse`-Testkante (E5, ab Punkt A) enthielt.
+- `app/services/hiking_tour_analysis_service.py` (Orchestrierung, `POST
+  .../analyze`): erkennt Kandidaten aus dem unveränderten Höhenprofil, fügt sie als neue
+  Wegpunkte ein (Sequence neu durchnummeriert, Duplikate <150 m von einem bestehenden
+  Wegpunkt **derselben Art** verworfen - ein Entscheidungspunkt darf aber an derselben Stelle
+  wie eine Richtungsänderung liegen, das sind unterschiedliche Informationen), berechnet
+  Route und Höhenprofil neu (identische Geometrie bis auf die neuen Zwischenpunkte -> Redis-
+  Cache-Treffer, kein echter swisstopo-Aufruf) und wendet danach Pausenvorschläge/
+  Entscheidungspunkt-Kennzahlen/Ausstiegssuche auf die jetzt aktuelle Marschzeittabelle an.
+  Erneuter Aufruf ist idempotent (vorherige automatische Punkte werden zuerst entfernt).
+  Setzt `hiking_tour.status` von `draft` auf `analyzed` (nie rückwirkend von
+  `reconnoitered`/`approved` - Auftrag: "Die Software darf eine Tour nicht allein aufgrund
+  automatischer Analysen als 'rekognosziert' markieren").
+- **Architekturentscheidung**: `EMERGENCY_EXIT`-Wegpunkte liegen **ausserhalb** der
+  linearen Wegpunktkette (ein Abstecher zu einer Strasse ist kein Teil der Wanderung
+  selbst) - `RoutingService.compute_route()`, `MarchTimeService.build_table()` und
+  `ElevationProfileService.fetch_and_store()` filtern sie deshalb explizit heraus. Ihre
+  `sequence` liegt in einem eigenen Namensraum (+500000), rein informativ für die Anzeige,
+  nicht Teil der `route_leg`-Zählung.
+- Frontend: Button "Automatisch analysieren" (aktiv sobald ein Höhenprofil vorliegt),
+  Wegpunkt-Tabelle zeigt Beschreibung/Entscheidungskennzahlen inline und einen
+  Verifizierungsstatus (`PillMenu` für Leiter, nur-lesbarer `Badge` sonst - Labels wie im
+  Auftrag: "Automatisch erkannt" / "Vor Ort prüfen" / "Vom Leiter bestätigt" / "Verworfen").
+  Automatisch erzeugte Punkte sind wie Via-Punkte löschbar (`auto_generated`, nicht nur
+  `kind === "USER_DEFINED"`).
+
+Tests: `test_waypoint_detection.py`, `test_break_planning.py`, `test_decision_points.py`
+(alle rein, mit synthetischen Daten), `test_emergency_exit_service.py` (Integration gegen
+das Fixture-Netz), `test_hiking_tour_analysis_service.py` (Integration: echtes
+RoutingService/ElevationProfileService/EmergencyExitService gegen das Fixture-Netz, nur der
+externe swisstopo-HTTP-Aufruf gemockt - deckt Einfügen/Neuberechnung/Idempotenz/
+Entscheidungspunkt-mit-Ausstieg/Löschbarkeit ab). Kein neuer Playwright-Fall (siehe
+aktualisierte Begründung in `e2e/wanderplaner.spec.ts` - "Route berechnen" scheitert in der
+E2E-Umgebung weiterhin mangels Wegenetz, Phase 4 baut direkt darauf auf). Aus demselben Grund
+wie Phase 3 kein Light/Dark-Playwright-Screenshot-Check für diese UI-Ergänzung (neue Elemente:
+PillMenu, `field-help`-Text - beides bestehende, bereits geprüfte Bausteine/Tokens).
+
+Noch nicht umgesetzt: Rekognoszierungs-Checkliste, Druck, GPX - das sind Phase 5–7.
