@@ -126,10 +126,17 @@ Phase 3 als eigene, unit-getestete hocX-Domainlogik implementiert (nicht aus der
 
 Entscheidung: kein swisstopo-eigener Print-Dienst (dessen öffentliche Nutzbarkeit für
 Drittanwendungen mit eigenen Overlays ist nicht eindeutig dokumentiert). Stattdessen:
-WMTS-Rasterkacheln serverseitig zu einem Bild pro Kartenblatt kompositieren, eigene
+WMTS-Rasterkacheln serverseitig zu einem Bild pro Kartenblatt kompositieren (Pillow), eigene
 Overlays (Route, Marker, Massstabsleiste, Nordpfeil, Blattnummer, Attribution) darauf
-zeichnen, und über eine neue LaTeX-Vorlage in die bestehende PDF-Pipeline
-(`export_service.py`, `xelatex`/`pdflatex`) einspeisen. Kein neues PDF-Framework.
+zeichnen, und in eine eigene, von Hand zusammengebaute LaTeX-Datei (`pdflatex`) einspeisen.
+Kein neues PDF-Framework - **aber auch nicht die bestehende `export_service.py`-Pipeline**
+(finale Umsetzung, Phase 6): diese ist eng an das Protokoll-Datenmodell gebunden (Themes,
+Blöcke, Word-Import-Profile) und 2400+ Zeilen umfangreich - eine Tour-PDF hat keines dieser
+Konzepte, nur eine feste Titelseite + Marschzeittabelle + Höhenprofil + N Kartenblätter.
+`hiking_tour_print_service.py` dupliziert deshalb bewusst nur die rund 30 Zeilen
+sicherheitsrelevante `pdflatex`-Härtung (Speicher-/CPU-Limits, `-no-shell-escape`,
+`-cnf-line=openin_any=p`) aus `export_service.py._compile_pdf_async`, statt diese zentrale,
+gut abgedeckte Datei für ein nur lose verwandtes Feature anzufassen.
 
 ## Sicherheitsrelevante Informationen
 
@@ -332,4 +339,51 @@ Playwright-Fall (dieselbe Begründung wie Phase 3/4 - UI nutzt ausschliesslich b
 bereits geprüfte Bausteine: `Modal`, native Checkboxen wie in `event-manager.tsx`,
 `useConfirm()`).
 
-Noch nicht umgesetzt: Druck, GPX - das sind Phase 6–7.
+**Phase 6** (Druck/PDF, Auftrag Abschnitt 15): keine neue Migration - reine
+Berechnungs-/Rendering-Services, nichts davon wird persistiert (das PDF selbst landet als
+`StoredFile`, wie jeder andere Export in hocX).
+
+- `app/core/print_layout.py`: `compute_page_geometry()` (Papierformat A4/A3/A2/A1 ×
+  Hochformat/Querformat × Massstab -> bedruckbare Fläche in mm -> abgedeckte Bodenfläche in
+  Metern - das ist die Grundlage für den physikalisch korrekten Massstab, von Hand
+  nachgerechnet und unit-getestet: A4 quer bei 1:25'000 -> 4750 × 6550 m) und `plan_sheets()`
+  (Blattplatzierung ENTLANG der Route statt als starres Nord-Süd-Raster: ein gieriger
+  Durchlauf packt pro Blatt so viele aufeinanderfolgende Routenpunkte wie möglich in eine
+  Bounding Box der Blattgrösse, bevor das nächste Blatt mit konfigurierbarer Überlappung
+  beginnt - ein Serpentinen-/Spitzkehren-Abschnitt braucht dadurch nachweislich weniger
+  Blätter als eine gerade Strecke gleicher Länge, siehe Test).
+- `app/core/web_mercator.py`: Standard-XYZ/WMTS-Kachelmathematik (EPSG:3857, dasselbe Schema
+  wie MapLibre/OSM) - `choose_zoom()` wählt den gröbsten Zoom, dessen Auflösung noch fein
+  genug für die Zielgrösse ist (die tatsächliche physische Korrektheit kommt vom
+  anschliessenden Resize auf exakte Pixelmasse, nicht vom Zoom selbst).
+- `app/services/map_print_service.py`: lädt WMTS-Kacheln von
+  `wmts.geo.admin.ch/.../ch.swisstopo.pixelkarte-farbe` (frei nutzbar inkl. eigener
+  Kartenprodukte, Pflicht ist nur die Attribution - die jedes Blatt ohnehin bekommt),
+  kompositiert sie zur exakten Zielpixelgrösse (200 DPI × physische Blattmasse), zeichnet
+  Route/Wegpunkt-Marker (grobe Entsprechung der Web-Marker-Farben, siehe
+  `KIND_COLOR_RGB`-Kommentar für die Begründung fester RGB-Werte statt CSS-Tokens),
+  Massstabsleiste, Nordpfeil (keine Kartendrehung - Ausrichtung ist nur Papier-Hoch/Quer,
+  keine an die Route angepasste Rotation), Seitenzahl "Blatt X / Y" und `© swisstopo`. Schrift
+  über `matplotlib`s mitgebrachte DejaVu Sans (PILs eigene `load_default()` ist eine ~10px-
+  Bitmap-Schrift, auf einem 200-DPI-Bild unlesbar) - **echt gegen den swisstopo-WMTS-Dienst
+  verifiziert** (Rigi Kulm/Goldau, sieht korrekt aus: Route, Marker, Massstabsleiste "2.0 km",
+  Nordpfeil, Fusszeile "1:25'000 Blatt 1/3 © swisstopo" alle lesbar und richtig platziert).
+- `app/services/hiking_tour_print_service.py`: Tourübersicht (Titel/Distanz/Auf-/Abstieg) +
+  Marschzeittabelle (optional, blockiert das Drucken selbst nicht) + Höhenprofil
+  (`matplotlib`-Chart, separat vom Recharts-Chart im Browser) + N Kartenblätter in einem
+  PDF, von Hand als LaTeX-String gebaut (siehe oben für die Begründung, `export_service.py`
+  nicht wiederzuverwenden).
+- Endpunkt `POST /hiking-tours/{id}/print` (Papier/Ausrichtung/Massstab/Überlappung als Body,
+  Defaults A4/Querformat/1:25'000/15 %) liefert einen Download-Link auf den bestehenden
+  `/api/stored-files/{id}/content`-Endpunkt - kein eigener Download-Pfad nötig.
+
+Tests: `test_print_layout.py` (inkl. des Auftrags-Beispiels "bekannte Strecke bei 1:25'000
+auf A4"), `test_web_mercator.py`, `test_map_print_service.py` (WMTS-Aufruf gemockt, wie
+`test_elevation_service.py`), `test_hiking_tour_print_service.py` (**kompiliert tatsächlich
+ein PDF via `pdflatex`** im Testcontainer, prüft `%PDF`-Magic-Bytes - deckt ab, dass die
+generierte LaTeX-Datei syntaktisch gültig ist, nicht nur dass der Python-Code keine Exception
+wirft). Kein neuer Playwright-Fall (dieselbe Begründung wie die Vorphasen - braucht eine
+berechnete Route, die im E2E-Stack mangels Wegenetz nicht zustande kommt).
+
+Noch nicht umgesetzt: GPX-Import/-Export, Rekognoszierungs-/Freigabe-Polish, Performance/
+Caching - das ist Phase 7.
