@@ -402,3 +402,38 @@ keine Pipeline-Umstellung auf GHCR-Images ist im Rahmen dieses Punkts vorgesehen
      Alembic-Fehler beim Start
 4. **Bei Problemen**: Rollback wie in Abschnitt 5 beschrieben, mit dem in Schritt 1
    frisch gezogenen Backup statt eines älteren Cron-Backups.
+
+## 12. Wanderplaner: betriebliche Hinweise
+
+Ergänzt die Schritte oben um das, was speziell für das Wanderplaner-Feature beim Deployment
+zu beachten ist (fachliche/technische Details siehe [Wanderplaner](Wanderplaner)).
+
+- **DB-Image ist `pgrouting/pgrouting:16-3.5-3.6`, nicht `postgres:16`** (seit Migration
+  0097/0098). Ein versehentlicher Revert auf das reine Postgres-Image lässt jede Migration
+  ab 0097 fehlschlagen (fehlende PostGIS/pgRouting-Extensions). **Nicht** auf
+  `pgrouting/pgrouting:*-4.0` aktualisieren - Version 4.0 hat `pgr_createTopology()`
+  entfernt, auf das `scripts/import_routing_network.py` sich stützt.
+- **Neue ausgehende Netzwerkabhängigkeit**: der Backend-Container braucht HTTPS-Zugriff auf
+  `api3.geo.admin.ch` (Höhenprofil) und `wmts.geo.admin.ch` (Kartendruck) - beide kostenlos,
+  ohne API-Key, aber ein Prod-Deployment mit striktem Egress-Filter (Firewall/Proxy) muss
+  diese Hosts explizit erlauben, sonst schlagen Höhenprofil-Abruf und Kartendruck mit einem
+  kuratierten "Kartendienst nicht erreichbar"-Fehler fehl (kein Absturz, aber ein für
+  Nutzer:innen verwirrender Dauerfehler ohne diesen Kontext).
+- **swissTLM3D-Wegenetz-Import ist ein manueller, nicht automatisierter Schritt**
+  (`scripts/import_routing_network.py`) - läuft nicht bei `deploy.sh`/Alembic mit. Ohne
+  einen echten Import bleibt "Route berechnen" für jede Tour mit einem klaren Fehler
+  ("Kein Wegenetz in der Nähe") erfolglos. Ein Reimport (z. B. bei einem jährlichen
+  swissTLM3D-Update) ersetzt das komplette Netz, ändert aber nie bereits berechnete Touren
+  (eigene Geometrie-Kopie je Tour, siehe Wiki-Seite).
+- **Druck-PDFs landen wie Protokoll-Exporte unter `storage/exports/generated/`** - der
+  bestehende `scripts/cleanup_storage.sh`-Cronjob (Abschnitt 10) räumt sie automatisch mit
+  auf, keine zusätzliche Pflege nötig. `pdflatex` braucht dieselben `texlive-*`-Pakete, die
+  für den Protokoll-PDF-Export ohnehin im Backend-Image installiert sind (kein neues
+  System-Paket für Wanderplaner).
+- **Neue Python-Abhängigkeit `defusedxml`** (GPX-Import-Sicherheit, siehe Wiki-Seite
+  "Wanderplaner" Phase 7) - nur eine reine Python-Bibliothek, kein zusätzliches
+  System-Paket, kein Konfigurationsaufwand.
+- **WMTS-Kartenkacheln werden serverseitig in Redis gecacht** (30 Tage TTL, siehe Wiki-
+  Seite) - bei sehr vielen unterschiedlichen Kartenblatt-Gegenden wächst der Redis-
+  Speicherbedarf entsprechend; bislang kein separates Monitoring dafür eingerichtet
+  (dieselbe Situation wie der bestehende Höhenprofil-Cache).

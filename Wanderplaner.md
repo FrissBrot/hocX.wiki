@@ -5,9 +5,48 @@ serverseitigem Routing, automatischer Marschzeitberechnung und mehrseitigem
 Kartendruck. Feature-Flag `wanderplaner` (siehe [Architektur](Architektur) → Feature-Gating).
 Branch `feature/wanderplaner`, Datenmodell ab Migration `0097`.
 
-Diese Seite hält die in Phase 0 getroffenen Architekturentscheidungen fest, bevor die
-Implementierung began. Für den Stand der Umsetzung siehe
-[Bekannte offene Punkte](Bekannte-offene-Punkte).
+Diese Seite hält die Architekturentscheidungen aller acht Umsetzungsphasen fest (Phase 0
+Analyse bis Phase 8 E2E/Dokumentation, siehe "Stand" am Ende jedes technischen Abschnitts).
+Der Abschnitt "Für Benutzer" direkt darunter ist bewusst untechnisch gehalten - alles danach
+richtet sich an Entwicklung/Betrieb.
+
+## Für Benutzer
+
+Kurzer Ablauf einer Wanderung im Wanderplaner (Menüpunkt "Wanderplaner", sichtbar sobald das
+Feature für den Mandanten freigeschaltet ist):
+
+1. **Wanderung anlegen**: "Neue Wanderung" → Titel eingeben → Start und Ziel per Klick auf
+   der Karte setzen → erstellen. Alternativ **"GPX importieren"**, wenn schon eine
+   Track-/Wegpunkt-Datei existiert (z. B. aus SchweizMobil) - sie dient als Ausgangspunkt,
+   nicht als fertige Route.
+2. **Route berechnen**: auf der Tour-Detailseite Routing-Profil wählen ("Wanderwege
+   bevorzugen" für offizielle Wanderwege auch bei Umweg, "Schnellste Route" fürs kürzeste
+   Wegenetz, "Einfache Route" meidet steile/schwierige Abschnitte) und "Route berechnen"
+   klicken. Wegpunkte lassen sich danach per Ziehen auf der Karte verschieben, weitere
+   Via-Punkte per Klick + "Via-Punkt hinzufügen" ergänzen.
+3. **Höhenprofil abrufen**: Button auf der Detailseite - lädt die Höhendaten für die
+   berechnete Route und zeigt sie als Diagramm.
+4. **Automatisch analysieren**: erkennt zusätzliche Wegpunkte (Richtungsänderungen, Beginn/
+   Ende längerer Aufstiege), schlägt Pausen mit Begründung vor, setzt Entscheidungspunkte
+   (mit Zeit vom Start/bis Ziel/zurück) und sucht mögliche Fahrzeug-Ausstiege in der Nähe.
+   Automatisch erkannte sicherheitsrelevante Punkte (Ausstiege, Entscheidungspunkte) tragen
+   einen Status ("Automatisch erkannt" / "Vor Ort prüfen" / "Vom Leiter bestätigt" /
+   "Verworfen"), umschaltbar in der Wegpunkt-Tabelle - **ein automatisch erkannter Ausstieg
+   ist ein Hinweis, keine Garantie**, vor Ort immer selbst prüfen. Automatisch erzeugte
+   Punkte lassen sich wie Via-Punkte wieder entfernen, wenn sie nicht passen.
+5. **Marschzeittabelle**: erscheint automatisch, sobald eine Route berechnet ist - Zeiten
+   aktualisieren sich live bei Änderungen an Pausen oder der Startzeit (Tour bearbeiten).
+6. **Rekognoszierung**: vor der eigentlichen Durchführung die Checkliste (Wegzustand,
+   Ausstiege, Zufahrten, Wasserstellen, Entscheidungspunkte geprüft, …) durchgehen und mit
+   Bemerkungen "Als rekognosziert markieren". Das ist immer eine bewusste Aktion - die
+   Software setzt diesen Status nie von sich aus.
+7. **Freigeben**: sobald rekognosziert, schaltet der "Freigeben"-Button frei - macht die
+   Tour endgültig für die Durchführung bereit.
+8. **Drucken**: Papierformat/Ausrichtung/Massstab/Überlappung wählen, "PDF erstellen" -
+   liefert ein PDF mit Tourübersicht, Marschzeittabelle, Höhenprofil und den eigentlichen
+   Kartenblättern (kann je nach Routenlänge/Massstab eine bis mehrere Minuten dauern).
+9. **GPX exportieren**: liefert die berechnete Route inkl. aller Wegpunkte als GPX-Datei,
+   z. B. für eine GPS-Uhr oder eine andere Wander-App.
 
 ## Grundprinzip
 
@@ -437,7 +476,58 @@ zurückgestellt, siehe "Offene Punkte").
 - Abschnitt 14 ("Klick Tabellenzeile → Karte fokussiert Punkt", "Klick Marker → Tabellen-/
   Detailbereich") ist nur teilweise umgesetzt: Höhenprofil-Hover → Kartenmarker (Phase 3)
   funktioniert, ein Klick auf eine Marschzeittabellen- oder Wegpunkt-Tabellenzeile fokussiert
-  die Karte noch nicht, ebenso wenig der umgekehrte Weg (Marker-Klick → Tabellenzeile). Auf
-  spätere UX-Politur verschoben (Auftrag selbst priorisiert GPX explizit vor "weiteren
-  Komfortfeatures").
-- Kein GPX-Playwright-Fall (siehe oben).
+  die Karte noch nicht, ebenso wenig der umgekehrte Weg (Marker-Klick → Tabellenzeile). War
+  bis Phase 8 Ende nicht mehr Teil der Umsetzung (Auftrag priorisiert GPX explizit vor
+  "weiteren Komfortfeatures" - siehe Phase 7/8).
+- POI-basierte Wegpunkt-Erkennung (Gipfel/Pass/Hütte/Wasserstelle) bleibt offen - braucht
+  einen swisstopo-POI-Import, der (wie der swissTLM3D-Wegenetz-Import) ein separater, noch
+  nicht ausgeführter Betriebsschritt ist (siehe Abschnitt "Wanderplaner: betriebliche
+  Hinweise" auf der [Deployment](Deployment)-Seite).
+
+## Phase 8 - E2E + Dokumentation
+
+Kein neuer Code (reine Test-/Dokumentationsphase). Wichtigster Schritt: ein **echter,
+isolierter E2E-Stack mit tatsächlich importiertem Wegenetz** (eigener Compose-Projektname/
+-Ports, `docker-compose.e2e.branch-ports.yml`, lokal/nicht committed - dasselbe Muster wie
+`docker-compose.dev.branch-ports.yml`) - bislang liefen alle Wanderplaner-E2E-Fälle ab
+Phase 3 nur gegen Backend-Integrationstests, weil der geteilte E2E-Stack kein Wegenetz
+importiert hat (siehe Notizen in den Phasen 3-7 oben). Mit
+`scripts/import_routing_network.py tests/fixtures/routing_network_sample.geojson` gegen
+diesen isolierten Stack lässt sich der **komplette** Flow jetzt echt im Browser testen, inkl.
+echter swisstopo-Aufrufe (Höhenprofil, WMTS-Kartendruck) und echter `pdflatex`-Kompilierung.
+
+- `e2e/wanderplaner-lifecycle.spec.ts` (neu): Höhenprofil abrufen + automatisch analysieren,
+  Rekognoszierung + Freigabe, Druck-PDF erstellen, GPX exportieren (echter Browser-Download),
+  GPX importieren (echter Datei-Upload → neue Tour). Legt die Tour bewusst per API mit den
+  festen Fixture-Koordinaten an (nicht per Kartenklick wie `wanderplaner.spec.ts`) - die
+  winzige Fixture-Netzfläche bei Zug liesse sich über Pixelkoordinaten kaum zuverlässig
+  treffen.
+- **Dabei einen echten Bug gefunden und behoben**: der "Drucken"-Button nutzte
+  `browserApiFetch`s Standard-Timeout (15s) - ein echter Kartendruck (WMTS-Kacheln +
+  `pdflatex`) dauert real 20-60+ Sekunden, der Request brach deshalb client-seitig ab,
+  während der Server noch fertig rechnete. Kein Unit-/Integrationstest hätte das gefunden
+  (die mocken den Netzwerkaufruf komplett) - erst der echte Browser-Test gegen den echten,
+  langsamen Server deckte es auf. Fix: eigener `AbortSignal.timeout(180_000)` für diesen
+  einen Request (`hiking-tour-detail.tsx::handlePrint`).
+- **Benutzerdokumentation**: eigener Abschnitt "Für Benutzer" oben auf dieser Seite - dieses
+  Wiki ist laut [Home](Home) "die führende Quelle für technische Entwickler- und
+  Betriebsdokumentation", es gibt in hocX an keiner Stelle eine separate
+  End-Benutzer-Dokumentation für irgendein Feature. Statt eine neue, zum Rest der
+  Codebase inkonsistente Dokumentationsablage zu erfinden, liefert dieser Abschnitt die
+  geforderte Benutzerdokumentation direkt hier, klar von den technischen Abschnitten
+  getrennt.
+- **Deployment-/Konfigurationsdokumentation**: neuer Abschnitt "Wanderplaner: betriebliche
+  Hinweise" auf der [Deployment](Deployment)-Seite (DB-Image-Pflicht, neue ausgehende
+  Netzwerkabhängigkeit zu geo.admin.ch, swissTLM3D-Import als manueller Schritt,
+  Export-Cleanup deckt Druck-PDFs automatisch mit ab, neue `defusedxml`-Abhängigkeit,
+  WMTS-Tile-Cache-Wachstum in Redis).
+
+Tests: 2 neue E2E-Spec-Dateien laufen zusammen mit den bestehenden Backend-/Frontend-Suiten
+(unverändert grün, siehe Phase 1-7). Kein neuer Backend-Code, daher keine neuen
+Unit-/Integrationstests - die fachliche Korrektheit jeder einzelnen Funktion ist bereits
+durch die Tests der jeweiligen Phase abgedeckt; Phase 8 bestätigt zusätzlich, dass alles
+**zusammen** in einem echten Browser gegen einen echten Server funktioniert.
+
+**Damit sind alle acht Phasen des Auftrags abgeschlossen.** Offene Punkte (POI-Import,
+Kartenklick-Feintuning) sind oben und in den jeweiligen Phasen-Abschnitten dokumentiert,
+keiner davon blockiert den Kernfunktionsumfang.
