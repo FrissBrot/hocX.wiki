@@ -299,4 +299,37 @@ E2E-Umgebung weiterhin mangels Wegenetz, Phase 4 baut direkt darauf auf). Aus de
 wie Phase 3 kein Light/Dark-Playwright-Screenshot-Check für diese UI-Ergänzung (neue Elemente:
 PillMenu, `field-help`-Text - beides bestehende, bereits geprüfte Bausteine/Tokens).
 
-Noch nicht umgesetzt: Rekognoszierungs-Checkliste, Druck, GPX - das sind Phase 5–7.
+**Phase 5** (Rekognoszierung): Migration 0101 fügt `reconnaissance_checklist_json`,
+`reconnaissance_remarks`, `reconnoitered_at`/`reconnoitered_by_user_id`,
+`approved_at`/`approved_by_user_id` auf `hiking_tour` hinzu (Wer/Wann-Audit nach demselben
+Muster wie `attendance_fine.collected_by_user_id`).
+
+- Feste Checkliste (`RECONNAISSANCE_CHECKLIST_ITEMS`, Auftrag Abschnitt 17): Wegzustand,
+  problematische Stellen, Ausstiege, Zufahrten, Wasserstellen, Alternativroute,
+  Entscheidungspunkte geprüft - plus Freitext-Bemerkungen. Bewusst **kein** Zwang, alle Punkte
+  abzuhaken: die eigentliche Bestätigung ist der Klick auf "Als rekognosziert markieren"
+  selbst, nicht jedes einzelne Häkchen (manche Punkte sind für eine kurze Tour z. B. schlicht
+  nicht relevant).
+- `HikingTourService.update_reconnaissance()`: merged die Checkliste über mehrere Aufrufe
+  hinweg (nicht ersetzt), setzt den Status von `draft`/`analyzed` auf `reconnoitered` (ein
+  bereits `reconnoitered`/`approved` bleibt beim wiederholten Speichern, wo es ist bzw. wird
+  bei `approved` explizit abgelehnt - eine freigegebene Tour ist nicht mehr nachträglich
+  rekognoszierbar).
+- `HikingTourService.approve_tour()`: nur aus `reconnoitered` heraus möglich (nie direkt aus
+  `draft`/`analyzed`) - dieselbe "bewusste Nutzeraktion"-Anforderung wie bei der
+  Rekognoszierung selbst gilt sinngemäss auch für die Freigabe.
+- Endpunkte: `PATCH .../reconnaissance`, `POST .../approve` - beide protokolliert über den
+  bestehenden `AuditService` (`hiking_tour.reconnoitered`/`hiking_tour.approved`).
+- Frontend: Button "Rekognoszierung" öffnet ein Modal mit der Checkliste (native Checkboxen)
+  und Bemerkungsfeld (`modal-actions`, da mehrere Felder gemeinsam gespeichert werden - kein
+  Einzel-Speicherpunkt pro Checkbox, siehe DESIGN.md Abschnitt 8). "Freigeben" erscheint nur
+  im Status `reconnoitered`, mit `useConfirm()`-Rückfrage.
+
+Tests: `test_hiking_tour_reconnaissance.py` (Statusübergänge inkl. der beiden Sperren -
+nicht vor `reconnoitered` freigebbar, nicht nach `approved` erneut rekognoszierbar -,
+Checklisten-Merge, unbekannte Checklisten-Keys werden vom Schema abgelehnt). Kein neuer
+Playwright-Fall (dieselbe Begründung wie Phase 3/4 - UI nutzt ausschliesslich bestehende,
+bereits geprüfte Bausteine: `Modal`, native Checkboxen wie in `event-manager.tsx`,
+`useConfirm()`).
+
+Noch nicht umgesetzt: Druck, GPX - das sind Phase 6–7.
