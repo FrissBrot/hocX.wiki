@@ -385,5 +385,59 @@ generierte LaTeX-Datei syntaktisch gültig ist, nicht nur dass der Python-Code k
 wirft). Kein neuer Playwright-Fall (dieselbe Begründung wie die Vorphasen - braucht eine
 berechnete Route, die im E2E-Stack mangels Wegenetz nicht zustande kommt).
 
-Noch nicht umgesetzt: GPX-Import/-Export, Rekognoszierungs-/Freigabe-Polish, Performance/
-Caching - das ist Phase 7.
+**Phase 7** (GPX + Polish, Auftrag Abschnitt 16 - laut Auftrag priorisiert vor weiteren
+Komfortfeatures): keine neue Migration.
+
+- `app/core/gpx.py`: Import/Export als reine Funktionen. **Sicherheit (Auftrag Abschnitt 22,
+  GPX ist eine nicht vertrauenswürdige Fremddatei-Eingabe)**: Parsing über `defusedxml` (neue
+  Abhängigkeit) statt `xml.etree.ElementTree` - dessen Standardkonfiguration löst zwar keine
+  externen Entities auf (kein klassisches dateilesendes XXE), begrenzt aber NICHT die
+  Expansion interner Entities ("billion laughs"), was Abschnitt 22 explizit als
+  Ressourcenerschöpfung nennt. Beides mit echten Angriffs-GPX-Dateien getestet (nicht nur
+  behauptet), plus Dateigrössenlimit (5 MB, geprüft bevor mehr als das gelesen wird),
+  Koordinaten-Validierung, Punktzahl-Obergrenze (20'000 Trackpunkte, danach Abbruch statt
+  vollständigem Einlesen) und ein Downsampling auf höchstens 30 Via-Punkte beim Import (Auftrag
+  Abschnitt 22: "unlimitierte ... Analysejobs" vermeiden - jeder importierte Punkt wird später
+  einzeln gegen das Wegenetz geroutet).
+- Import bevorzugt benannte `<wpt>`/`<rte>`-Punkte (typisch für Tools wie SchweizMobil), fällt
+  sonst auf den `<trk>` zurück; nutzt dieselbe Schweiz/Liechtenstein-Prüfung wie ein manuell
+  gesetzter Wegpunkt (`HikingTourCreate`/`PointCreate`, keine zweite, abweichende Prüfung).
+  Export baut den Track direkt aus den `hiking_tour_route_leg`-Geometrien (nicht den
+  Wegpunkten) plus interpolierter Höhe aus dem bereits abgerufenen Höhenprofil (Phase 3,
+  `elevation_at_distance()` wiederverwendet).
+- Endpunkte `POST /hiking-tours/gpx-import` (multipart, legt eine neue Tour an) und
+  `GET /hiking-tours/{id}/gpx` (Download, kein `StoredFile` nötig - schnell genug, um bei
+  jedem Aufruf frisch erzeugt zu werden, anders als das Druck-PDF).
+- **Caching-Lücke geschlossen (Auftrag Abschnitt 21)**: `MapPrintService.fetch_tile()`
+  cacht WMTS-Rasterkacheln jetzt in Redis (Key = Layer/Zoom/X/Y, TTL 30 Tage wie das
+  Höhenprofil) - vorher wurde bei jedem Druck dieselbe Gegend erneut von swisstopo geladen.
+  Base64-kodiert, weil der gemeinsame Redis-Client (`get_redis_sync()`) mit
+  `decode_responses=True` gepoolt ist (für die sonst überall gespeicherten Text-/JSON-Werte) -
+  ein Test mit echten binären JPEG-Bytes deckte das vor dem Verschieben in Produktion auf
+  (ein reiner Mock von `fetch_tile()` selbst hätte das nicht getan).
+- **Fehlerfall "Start = Ziel" (Auftrag Abschnitt 20)**: bewusst nicht abgelehnt - eine
+  Rundwanderung (Start/Ziel am selben Parkplatz) ist legitim. War bereits durch die
+  bestehende `from_vertex == to_vertex`-Behandlung in `routing_service.py` abgedeckt (Phase 2),
+  jetzt mit einem expliziten Regressionstest dokumentiert statt nur zufällig korrekt.
+
+Tests: `test_gpx.py` (inkl. echter XXE-/Billion-Laughs-Angriffsdateien), `test_gpx_service.py`
+(Integration gegen das Fixture-Netz), zwei neue Tests in `test_map_print_service.py` fürs
+Tile-Caching, ein neuer Test in `test_routing_service.py` für Start=Ziel. Kein neuer
+Playwright-Fall für den GPX-Import/-Export-Flow (dieselbe Begründung wie die Vorphasen für
+alles, was eine berechnete Route voraussetzt - der Import selbst liesse sich zwar isoliert
+e2e-testen, wurde hier aber aus Zeitgründen zugunsten der Backend-Sicherheitstests
+zurückgestellt, siehe "Offene Punkte").
+
+## Offene Punkte (Phase 7 Ende)
+
+- Kartendaten-Caching ist neu, aber nur serverseitig (Druck-PDF) - die interaktive Karte
+  (MapLibre, Vector Tiles) cacht weiterhin nur über den Standard-Browser-HTTP-Cache, keine
+  eigene Serverseite (dafür bräuchte es einen eigenen Vector-Tile-Proxy, deutlich mehr aufwand
+  als der Nutzen hier rechtfertigt).
+- Abschnitt 14 ("Klick Tabellenzeile → Karte fokussiert Punkt", "Klick Marker → Tabellen-/
+  Detailbereich") ist nur teilweise umgesetzt: Höhenprofil-Hover → Kartenmarker (Phase 3)
+  funktioniert, ein Klick auf eine Marschzeittabellen- oder Wegpunkt-Tabellenzeile fokussiert
+  die Karte noch nicht, ebenso wenig der umgekehrte Weg (Marker-Klick → Tabellenzeile). Auf
+  spätere UX-Politur verschoben (Auftrag selbst priorisiert GPX explizit vor "weiteren
+  Komfortfeatures").
+- Kein GPX-Playwright-Fall (siehe oben).
