@@ -11,8 +11,7 @@
     privaten Netzen. Erst nach Prüfung der Produktiv-Netze, sonst teilen sich alle Besucher die
     Login-Sperre.
   - Cloudflare-Token auf minimale Rechte beschränken.
-  - Datenschutz: Aufbewahrung gelöschter Mandanten in Backups festlegen; Mandanten-Exporte
-    enthalten Passwort-Hashes und sind unverschlüsselt.
+  - Datenschutz: Aufbewahrung gelöschter Mandanten in Backups festlegen.
   - Vor einem öffentlichen SaaS-Start: externer Pentest mit Zugangsdaten und
     Produktiv-Konfiguration.
   - Kein automatischer, authentifizierter Cross-Tenant-Regressionstest über alle Routen; der

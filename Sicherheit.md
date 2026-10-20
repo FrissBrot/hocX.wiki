@@ -86,6 +86,8 @@ Login-E-Mail (`UserService.ensure_login_email_available`) und Mitgliederzahl ver
 - Domain-Bridge: Das Einmal-Token steht im URL-Fragment (`/auth/bridge#token=…`), nicht in der
   Query, und wird nur im Request-Body an das Backend geschickt - es landet in keinem Access-Log
   und keinem Referer.
+- Mandanten-Exporte verlassen den Server nur verschlüsselt (Server-Schlüssel oder Passwort,
+  siehe [Mandanten Export/Import](Mandanten-Export-und-Import#verschlüsselung)).
 - Lokales S3 (Garage): RPC und Admin-API lauschen nur auf `127.0.0.1` im Garage-Container;
   `storage-init` teilt sich dessen Netz-Namespace. Backend und Worker erreichen nur die S3-API.
 - Security-Header (CSP, HSTS, X-Frame-Options, nosniff) in beiden Next.js-Anwendungen.

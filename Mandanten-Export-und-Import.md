@@ -1,8 +1,28 @@
 # Mandanten Export/Import
 
-Über das Admin-Panel (`/admin/tenants`) lässt sich ein Mandant als portable
-`.hocxexport.zip`-Datei exportieren und auf derselben oder einer anderen Instanz wieder
-importieren.
+Über das Admin-Panel (`/admin/tenants`) lässt sich ein Mandant als verschlüsselte Datei
+(`….zip.hocxenc`) exportieren und auf derselben oder einer anderen Instanz wieder importieren.
+
+## Verschlüsselung
+
+Ein Export enthält Personendaten und im Umfang `full` die Passwort-Hashes aller Konten. Er
+verlässt den Server deshalb nur verschlüsselt (`backend/app/services/export_crypto.py`,
+`POST /api/admin/tenants/{id}/export`):
+
+| Variante | Wann | Import |
+|---|---|---|
+| Server-Schlüssel | Standard, kein Passwort gesetzt | nur auf **diesem** Server, automatisch entschlüsselt |
+| Passwort (mind. 12 Zeichen) | beim Export gesetzt | auf jedem Server, Passwort beim Import angeben |
+
+- Der Server-Schlüssel ist ein X25519-Schlüssel (`EXPORT_ENCRYPTION_KEY`, 64 Hex-Zeichen), den
+  `deploy.sh` beim ersten Deploy einmalig erzeugt (`scripts/lib/env_migrate.sh`). Er gehört zur
+  `.env`-Sicherung: geht er verloren, sind ohne Passwort erstellte Exporte nicht mehr lesbar. In
+  Produktion verweigert das Backend Export und Import ohne ihn; ausserhalb der Produktion wird er
+  aus `AUTH_SECRET` abgeleitet.
+- Für einen Umzug auf einen anderen Server (z. B. Test → Prod) immer ein Passwort setzen.
+- Format: Header mit dem verschlüsselten Datenschlüssel, danach AES-256-GCM in Blöcken zu 1 MiB.
+  Veränderte, vertauschte oder abgeschnittene Dateien werden beim Import abgelehnt.
+- Ältere, unverschlüsselte `.zip`-Exporte lassen sich weiterhin importieren.
 
 ## Scopes
 
