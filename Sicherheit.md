@@ -14,6 +14,9 @@
 - **Zwei unabhängige Login-Systeme**: Kunden-Login und Platform-Admin-Login sind
   vollständig getrennt (eigene Tabellen, eigene Session-Secrets).
 
+Verbindliche Regeln für jede Änderung (auch durch AI-Agents): `SECURITY-RULES.md` im Repository,
+Durchsetzung siehe [Beitragen und Qualität](Beitragen-und-Qualitaet#sicherheitsregeln-und-ai-agents).
+
 ## Row-Level-Security
 
 Seit Migration `0132_tenant_rls` (Release 1.2.0, Security-Audit SEC-008) sind alle Tabellen mit
@@ -42,6 +45,12 @@ daraus ab. Auch ein übernommener Abgabebox-Dienst erreicht so nur Mandanten, de
 Token er kennt. Tabellen ohne `tenant_id` (Listeneinträge, Upload-Tabellen, Verknüpfungen) prüfen
 für diese Rolle über ihre Elterntabelle. Von `stored_file` liest die Rolle nur noch `id`,
 `tenant_id`, `checksum_sha256` und `perceptual_hash` (keine Namen, Pfade, GPS-Daten).
+
+**Untertabellen** (`0134_child_table_rls`): Mandantendaten ohne eigene `tenant_id` (Traktanden,
+Blöcke, Texte, Listeneinträge, Buchungen, Bussen, Vorlagen-Elemente, Album-Einträge,
+Dokumentversionen …) sind sichtbar und änderbar, wenn ihre Elternzeile es ist - die RLS der
+Elterntabelle wirkt mit, bis zur Tabelle mit `tenant_id`. MFA-Faktoren prüfen den Mandanten des
+Kontos direkt.
 
 **Ausnahmen in den Policies**
 

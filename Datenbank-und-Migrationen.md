@@ -69,7 +69,27 @@ ALTER TABLE public.<tabelle> ENABLE ROW LEVEL SECURITY;
   gehören, bekommen die Spalte trotzdem, gefüllt per Trigger. Beispiel: `protocol_todo` - seit
   `0131_todo_tenant_id` trägt jedes Todo `tenant_id`; bei Todos mit Protokollblock setzt
   `trg_protocol_todo_tenant_from_block` den Wert aus dem Protokoll und lehnt Widersprüche ab.
+- Untertabelle ohne eigene `tenant_id`: Policy über die Elterntabelle, Vorlage
+  `0134_child_table_rls.py` (`… OR EXISTS (SELECT 1 FROM public.<eltern> p WHERE p.id = <tabelle>.<spalte>)`),
+  und die Tabelle in deren Liste aufnehmen - `tests/test_tenant_rls.py` prüft sie.
 - Prüfen mit dem RLS-Testmodus (siehe [Testprozess](Testprozess#rls-testmodus)).
+
+## Performance-Regeln
+
+- **Keine Abfrage je Listeneintrag (N+1).** Fremdschlüssel in Antworten über den Session-Cache
+  auflösen und vor dem Umwandeln einer Liste vorladen: `Model.prime_public_ids(db, rows)`
+  (`PublicIdModel`) bzw. `public_id_service.prime_public_ids(db, Model, ids)`; fachliche Zusatzdaten
+  gesammelt laden (Beispiel `photo_album_share_service.list_shares_for_albums`).
+  `tests/test_list_query_counts.py` schlägt fehl, wenn eine Liste mit der Zahl der Einträge mehr
+  Abfragen macht - neue Listen-Endpunkte dort aufnehmen.
+- **Fremdschlüssel bekommen einen Index**, wenn die Elternzeile gelöscht werden kann (`ON DELETE
+  SET NULL/CASCADE`) oder nach ihm gesucht wird; bei meist leeren Spalten als Teilindex
+  (`WHERE spalte IS NOT NULL`, Beispiele in `0135_db_performance.py`).
+- **Timeouts der Laufzeitrollen** (`0135`): `hocx_app` 30 s je Abfrage und 30 min Leerlauf in einer
+  Transaktion, Abgabebox 30 s/15 min, Fotoworker 60 s/15 min. Ein Full-Restore setzt dieselben
+  Werte (`restore_core.APP_ROLE_SETTINGS`). Langlaufende Arbeit committet zwischendurch statt eine
+  Transaktion offen zu halten.
+- Langsame Abfragen in Produktion: `pg_stat_statements` (in `docker-compose.release.yml` aktiv).
 
 ## Rückwärtskompatible Schemaänderungen
 

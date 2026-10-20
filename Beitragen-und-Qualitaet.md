@@ -13,6 +13,27 @@
 Direkte Produktivänderungen ausserhalb des dokumentierten Release-Prozesses sind nicht
 Teil des Entwicklungsworkflows.
 
+## Sicherheitsregeln und AI-Agents
+
+`SECURITY-RULES.md` im Repository ist verbindlich - für Menschen und für AI-Agents. Claude Code,
+Codex (`AGENTS.md`), Gemini (`GEMINI.md`) und Tabnine (`TABNINE.md`) lesen sie über `CLAUDE.md`.
+Durchgesetzt wird sie in mehreren Schichten, keine allein reicht:
+
+1. **Beim Schreiben:** `scripts/check-security-rules.py` prüft jede von Claude Code geänderte Datei
+   (Hook `scripts/hooks/security-check-hook.sh`) und meldet neu eingeführte Verstösse sofort.
+2. **Beim Commit:** derselbe Check im Pre-Commit-Hook (`.githooks/pre-commit`, gilt für alle
+   Agents und Menschen; einmalig `git config core.hooksPath .githooks`), dazu Gitleaks.
+3. **In der CI:** Job `security-lint` (diff-basiert), Dependency-Audit, Secret-Scan,
+   `tests/test_tenant_rls.py` (jede Tabelle mit Mandantendaten hat RLS).
+4. **In der Datenbank:** Row-Level-Security fängt einen vergessenen Mandantenfilter ab
+   (siehe [Sicherheit](Sicherheit#row-level-security)).
+5. **Review:** Änderungen an Auth, Mandantenzugriff, öffentlichen Endpunkten, Uploads,
+   Migrationen oder Secrets bekommen vor dem Commit ein Security-Review des Diffs (in Claude Code
+   der Agent `security-reviewer`, `.claude/agents/security-reviewer.md`).
+
+Eine Meldung wird behoben, nicht umgangen; bewusste Ausnahmen werden in derselben Zeile begründet
+markiert (Marker im Kopf von `scripts/check-security-rules.py`).
+
 ## Branches und Commits
 
 - Branches beschreiben Zweck oder Issue, z. B. `fix/tenant-scope-export`.

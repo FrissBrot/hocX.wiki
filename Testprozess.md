@@ -264,11 +264,11 @@ Die CI läuft bei Pull Requests gegen `main` und bei Pushes auf `main`.
 | `e2e-tests` | isolierter Stack und Playwright-Browsertests | blockierend |
 | `secret-scan` | neue Secrets im Commit-Bereich mit Gitleaks | blockierend |
 | `dependency-audit` | `pip-audit` (alle Python-Dienste) und `npm audit --audit-level=high` | blockierend |
-| `tenant-scope-lint` | nur PRs: neue `public_id`-Lookups ohne `tenant_id=` (Semgrep, diff-basiert) | blockierend |
+| `security-lint` | nur PRs: neue Verstösse gegen `SECURITY-RULES.md` (Semgrep für ungescopte `public_id`-Lookups, `scripts/check-security-rules.py`), diff-basiert | blockierend |
 
 Ergebnisse des Dependency-Audits stehen zusätzlich in der Job-Zusammenfassung. Ein Fund ohne
 verfügbaren Fix wird begründet ausgenommen (`pip-audit --ignore-vuln`, npm-`overrides`), nicht
-das Gate abgeschaltet. Bewusste Ausnahmen für `tenant-scope-lint` werden in derselben Zeile mit
+das Gate abgeschaltet. Bewusste Ausnahmen für `security-lint` werden in derselben Zeile mit
 `# nosemgrep: public-id-lookup-without-tenant -- <Begründung>` markiert; lokal:
 `semgrep scan --config .semgrep/tenant-scope.yml backend/app`.
 
