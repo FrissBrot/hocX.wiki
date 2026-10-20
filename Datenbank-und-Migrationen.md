@@ -41,10 +41,35 @@ PostgreSQL-16-Datenbank aus.
 3. Constraints und Indizes werden explizit benannt.
 4. Fremdschlüssel und häufige Tenant-/Sortierabfragen erhalten passende Indizes.
 5. Neue mandantenbezogene Tabellen tragen `tenant_id` oder besitzen eine eindeutig
-   tenant-gescopte Beziehung.
+   tenant-gescopte Beziehung. Tabellen mit `tenant_id` bekommen im selben Change eine
+   RLS-Policy (siehe [Row-Level-Security](#row-level-security)).
 6. Datenmigrationen sind deterministisch und wiederholbar zu prüfen.
 7. Grosse Backfills werden in Batches oder kontrollierten Schritten ausgeführt.
 8. Rollen/GRANTs der Hauptanwendung und Abgabebox werden mitgetestet.
+
+## Row-Level-Security
+
+Die Laufzeitrolle `hocx_app` ist nicht Eigentümerin der Tabellen, deshalb greifen die
+RLS-Policies aus `0132_tenant_rls` (Ablauf und Ausnahmen: [Sicherheit](Sicherheit#row-level-security)).
+Für eine neue Tabelle mit `tenant_id`:
+
+```sql
+CREATE POLICY tenant_isolation ON public.<tabelle> FOR ALL
+  USING ((SELECT public.hocx_rls_tenant()) IS NULL OR tenant_id = (SELECT public.hocx_rls_tenant()))
+  WITH CHECK ((SELECT public.hocx_rls_tenant()) IS NULL OR tenant_id = (SELECT public.hocx_rls_tenant()));
+ALTER TABLE public.<tabelle> ENABLE ROW LEVEL SECURITY;
+```
+
+- `hocx_rls_tenant()` in `(SELECT …)` einschliessen: PostgreSQL wertet es dann einmal je
+  Abfrage aus (InitPlan) statt je Zeile. Arrays aus Hilfsfunktionen mit
+  `= ANY ((SELECT f())::typ[])` vergleichen.
+- Policies, die andere RLS-Tabellen lesen, über `SECURITY DEFINER`-Funktionen
+  (`SET search_path = public, pg_temp`) - sonst droht Rekursion.
+- `tenant_id` ist Pflicht (`NOT NULL`). Daten, die nur über eine Beziehung zum Mandanten
+  gehören, bekommen die Spalte trotzdem, gefüllt per Trigger. Beispiel: `protocol_todo` - seit
+  `0131_todo_tenant_id` trägt jedes Todo `tenant_id`; bei Todos mit Protokollblock setzt
+  `trg_protocol_todo_tenant_from_block` den Wert aus dem Protokoll und lehnt Widersprüche ab.
+- Prüfen mit dem RLS-Testmodus (siehe [Testprozess](Testprozess#rls-testmodus)).
 
 ## Rückwärtskompatible Schemaänderungen
 
@@ -76,7 +101,7 @@ Mindestens prüfen:
 - Upgrade einer leeren Datenbank bis `head`;
 - vorhandene Daten nach einem Backfill;
 - Constraints und Indizes;
-- Laufzeitzugriff mit `hocx_app`;
+- Laufzeitzugriff mit `hocx_app`, bei mandantenbezogenen Tabellen auch unter RLS;
 - erlaubte und verbotene Aktionen mit `hocx_abgabebox`;
 - Anwendungstest für das geänderte Verhalten.
 

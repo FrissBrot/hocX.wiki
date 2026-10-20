@@ -97,6 +97,26 @@ docker compose -p hocx-tests -f docker-compose.tests.yml \
   --profile tests down --volumes --remove-orphans
 ```
 
+### RLS-Testmodus
+
+Die Test-Datenbank läuft als Superuser, der Row-Level-Security umgeht. Der RLS-Testmodus führt
+die ganze Suite stattdessen als `hocx_app` aus; jeder direkte Aufruf einer Routenfunktion aus
+`app.api.routes` läuft dabei unter dem Mandanten des übergebenen `CurrentUser`, wie in Produktion
+(`backend/tests/conftest.py`):
+
+```bash
+docker compose -p hocx-tests -f docker-compose.tests.yml --profile tests \
+  run --rm --build \
+  -e APP_DATABASE_URL=postgresql+psycopg://hocx_app:hocx_app_test@test-db:5432/hocx_test \
+  -e HOCX_TEST_RLS=1 \
+  backend-test python3 -m pytest -q
+```
+
+In diesem Modus scheitern immer die Tests, die Superuser-Rechte brauchen (Migrations-, Backup-/
+Restore- und Rollentests, Stand 2026-10-20: 50). Aussagekräftig ist der Vergleich mit einem Lauf
+vor der Änderung: neue Fehler gegenüber diesem Stand deuten auf eine Policy, die eine Funktion
+bricht. `tests/test_tenant_rls.py` prüft die Policies selbst und läuft in jedem normalen Lauf mit.
+
 ### Abgabebox-Backend
 
 ```bash
