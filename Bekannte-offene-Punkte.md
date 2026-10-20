@@ -2,6 +2,22 @@
 
 ## Noch offen
 
+- **Security-Audit release/1.2.0 - offene Betriebspunkte** (Stand 2026-10-20, alle Code-Befunde
+  sind behoben):
+  - Backup-Ziel (Borg) append-only einrichten und einen Restore gegen das echte Ziel
+    protokolliert testen (SEC-013).
+  - Images regelmässig neu bauen; `image-scan.yml` meldet fällige Neubauten (SEC-017).
+  - `TRUSTED_PROXY_CIDRS` auf das Netz von Traefik eingrenzen; der Default vertraut allen
+    privaten Netzen. Erst nach Prüfung der Produktiv-Netze, sonst teilen sich alle Besucher die
+    Login-Sperre.
+  - Cloudflare-Token auf minimale Rechte beschränken.
+  - Datenschutz: Aufbewahrung gelöschter Mandanten in Backups festlegen; Mandanten-Exporte
+    enthalten Passwort-Hashes und sind unverschlüsselt.
+  - Vor einem öffentlichen SaaS-Start: externer Pentest mit Zugangsdaten und
+    Produktiv-Konfiguration.
+  - Kein automatischer, authentifizierter Cross-Tenant-Regressionstest über alle Routen; der
+    RLS-Testmodus (siehe [Testprozess](Testprozess#rls-testmodus)) deckt einen Teil ab.
+
 - **Kein nachgewiesenes Offsite-Backup:** Lokale Dumps liegen standardmässig auf demselben
   Host wie die Datenbank. `backup_db.sh` unterstützt rclone, ein Remote muss aber
   organisatorisch ausgewählt, eingerichtet und durch regelmässige Restore-Tests geprüft

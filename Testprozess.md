@@ -113,7 +113,7 @@ docker compose -p hocx-tests -f docker-compose.tests.yml --profile tests \
 ```
 
 In diesem Modus scheitern immer die Tests, die Superuser-Rechte brauchen (Migrations-, Backup-/
-Restore- und Rollentests, Stand 2026-10-20: 50). Aussagekräftig ist der Vergleich mit einem Lauf
+Restore- und Rollentests, Stand 2026-10-20: 53). Aussagekräftig ist der Vergleich mit einem Lauf
 vor der Änderung: neue Fehler gegenüber diesem Stand deuten auf eine Policy, die eine Funktion
 bricht. `tests/test_tenant_rls.py` prüft die Policies selbst und läuft in jedem normalen Lauf mit.
 
@@ -263,11 +263,17 @@ Die CI läuft bei Pull Requests gegen `main` und bei Pushes auf `main`.
 | `frontend-build` | Vitest und Produktionsbuild beider Frontends | blockierend |
 | `e2e-tests` | isolierter Stack und Playwright-Browsertests | blockierend |
 | `secret-scan` | neue Secrets im Commit-Bereich mit Gitleaks | blockierend |
-| `dependency-audit` | `pip-audit` und `npm audit` | warnend |
+| `dependency-audit` | `pip-audit` (alle Python-Dienste) und `npm audit --audit-level=high` | blockierend |
+| `tenant-scope-lint` | nur PRs: neue `public_id`-Lookups ohne `tenant_id=` (Semgrep, diff-basiert) | blockierend |
 
-Der Dependency-Audit ist aktuell bewusst nicht blockierend, weil bekannte Findings
-separat nachgeführt werden. Ergebnisse stehen in der Job-Zusammenfassung. Ein neu
-eingechecktes Secret blockiert dagegen den Merge.
+Ergebnisse des Dependency-Audits stehen zusätzlich in der Job-Zusammenfassung. Ein Fund ohne
+verfügbaren Fix wird begründet ausgenommen (`pip-audit --ignore-vuln`, npm-`overrides`), nicht
+das Gate abgeschaltet. Bewusste Ausnahmen für `tenant-scope-lint` werden in derselben Zeile mit
+`# nosemgrep: public-id-lookup-without-tenant -- <Begründung>` markiert; lokal:
+`semgrep scan --config .semgrep/tenant-scope.yml backend/app`.
+
+Ausserhalb der CI: `release.yml` scannt alle Images vor der Promotion mit Trivy (kritische,
+behebbare Funde blockieren), `image-scan.yml` prüft wöchentlich die `latest`-Images.
 
 `backend-tests` und `abgabebox-backend-tests` laufen mit `pytest-cov`
 (`--cov-report=term-missing`), `frontend-build` mit `vitest run --coverage` für beide

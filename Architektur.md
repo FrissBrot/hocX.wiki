@@ -55,7 +55,9 @@ Backend/Frontend/Compose-Service umgesetzt, nicht als Teil der Hauptanwendung:
 - Eigene Subdomain, komplett unauthentifiziert erreichbar.
 - Datenbankzugriff über eine **restricted Postgres-Rolle**
   (`hocx_abgabebox`): REVOKE-ALL-Baseline, danach explizites Allowlisting nur für die
-  wenigen benötigten Insert-Operationen, kein `SELECT` auf sensible Spalten.
+  wenigen benötigten Insert-Operationen, kein `SELECT` auf sensible Spalten. Zusätzlich
+  Row-Level-Security, gebunden an das Link-Token: ohne gültigen Upload-Link sieht die Rolle keine
+  Zeile, mit Link nur den Mandanten dieses Links (siehe [Sicherheit](Sicherheit#row-level-security)).
 - Eigenes Storage-Verzeichnis, getrennt vom regulären Upload-Storage.
 - Hochgeladene Dateien werden über ClamAV gescannt.
 

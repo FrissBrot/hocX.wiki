@@ -29,10 +29,19 @@ Seit Migration `0132_tenant_rls` (Release 1.2.0, Security-Audit SEC-008) sind al
   Verbindung im Pool trägt nie den Mandanten einer früheren Anfrage weiter.
 - Die Policies (`tenant_isolation`, bei Sonderfällen zusätzlich `tenant_isolation_read`) lassen
   dann nur Zeilen dieses Mandanten zu, für Lesen und Schreiben (`WITH CHECK`).
-- **Ohne gebundenen Mandanten gilt keine Einschränkung**: Plattform-Admin, Hintergrundjobs,
-  Worker, Anmeldung, öffentliche Links, Abgabebox (`hocx_abgabebox`) und Fotoworker
-  (`hocx_photo_worker`) arbeiten bewusst mandantenübergreifend und prüfen selbst. Migrationen und
-  Restore laufen als Superuser und umgehen RLS ohnehin.
+- Die Policies gelten für die Rollen `hocx_app` und `hocx_photo_worker`. **Ohne gebundenen
+  Mandanten gilt für sie keine Einschränkung**: Plattform-Admin, Hintergrundjobs, Worker,
+  Anmeldung und öffentliche Links arbeiten bewusst mandantenübergreifend und prüfen selbst.
+  Migrationen und Restore laufen als Superuser und umgehen RLS ohnehin.
+
+**Abgabebox** (`0133_abgabebox_rls`): Die öffentlich erreichbare Rolle `hocx_abgabebox` ist
+*fail-closed* - ohne Upload-Link sieht sie keine Zeile. Gesetzt wird nicht die Mandanten-ID,
+sondern das geheime Link-Token (`app.abgabebox_link`, `abgabebox-backend/app/link_scope.py`,
+gebunden in `repository.get_link_by_token`); `hocx_rls_abgabebox_tenant()` leitet den Mandanten
+daraus ab. Auch ein übernommener Abgabebox-Dienst erreicht so nur Mandanten, deren gültiges
+Token er kennt. Tabellen ohne `tenant_id` (Listeneinträge, Upload-Tabellen, Verknüpfungen) prüfen
+für diese Rolle über ihre Elterntabelle. Von `stored_file` liest die Rolle nur noch `id`,
+`tenant_id`, `checksum_sha256` und `perceptual_hash` (keine Namen, Pfade, GPS-Daten).
 
 **Ausnahmen in den Policies**
 
@@ -68,8 +77,17 @@ Login-E-Mail (`UserService.ensure_login_email_available`) und Mitgliederzahl ver
 - Datei-Uploads: Grössenlimit, MIME-Whitelist, Magic-Byte-Prüfung (nicht nur
   Client-Content-Type), Pfad-Traversal-Schutz.
 - ClamAV-Scan für Abgabebox-Uploads.
-- CI: automatischer Dependency-Audit (`pip-audit`/`npm audit`) und Secret-Scan
-  (`gitleaks`) als hartes Gate.
+- CI: Dependency-Audit (`pip-audit` für alle Python-Dienste, `npm audit` ab HIGH für beide
+  Frontends), Secret-Scan (`gitleaks`) und auf Pull-Requests die Semgrep-Regel
+  `.semgrep/tenant-scope.yml` (neue `public_id`-Lookups ohne `tenant_id=`) als harte Gates.
+- Images: Die Release-Promotion scannt alle Images mit Trivy und bricht bei kritischen,
+  behebbaren Schwachstellen ab (Notfall-Option `allow_critical_vulnerabilities`);
+  `image-scan.yml` prüft die `latest`-Images wöchentlich und meldet fällige Neubauten.
+- Domain-Bridge: Das Einmal-Token steht im URL-Fragment (`/auth/bridge#token=…`), nicht in der
+  Query, und wird nur im Request-Body an das Backend geschickt - es landet in keinem Access-Log
+  und keinem Referer.
+- Lokales S3 (Garage): RPC und Admin-API lauschen nur auf `127.0.0.1` im Garage-Container;
+  `storage-init` teilt sich dessen Netz-Namespace. Backend und Worker erreichen nur die S3-API.
 - Security-Header (CSP, HSTS, X-Frame-Options, nosniff) in beiden Next.js-Anwendungen.
 - Anwendungsseitiges Audit-Log (`audit_log`-Tabelle, `AuditService`): protokolliert Login,
   Protokoll-Status-Wechsel, User-Rollenänderungen, Finanz-Transaktionen, Bussen,
